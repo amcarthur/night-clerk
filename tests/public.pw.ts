@@ -60,6 +60,11 @@ test("mobile tap, rotate and touch release", async ({ browser }) => {
   await expect(p.locator("#tip")).toHaveText("Held back");
   await p.clock.fastForward(Math.round(first.gap * 1000 + 500));
   await expect(p.locator("#label")).toHaveText("Close");
+  // A touch can leave :hover on the button until the next interaction.
+  await expect(p.locator("#label")).toHaveCSS(
+    "background-image",
+    /rgb\(255, 242, 187\)/,
+  );
   for (const [width, height] of [
     [320, 568],
     [412, 915],

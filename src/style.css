@@ -302,7 +302,8 @@ h2 {
 #bell:hover img {
   filter: drop-shadow(0 4px 2px #070205) brightness(1.14);
 }
-#bell:hover .plate b {
+[data-state="ready"] #bell:hover .plate b,
+[data-state="end"] #bell:hover .plate b {
   background: linear-gradient(#a83f2d, #65151a);
 }
 #bell.down img,
