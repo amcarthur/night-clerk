@@ -111,33 +111,6 @@ for (const name of sheets.length
       top: 191 * scale - info.height,
     });
   }
-  // On contact, the grasp takes over at the wrist. Trim just the forward
-  // hand from frame two so its fingers cannot show through the separate atlas.
-  if (name === "porterrun") {
-    const pose = layers[1];
-    const { data, info } = await sharp(pose.input)
-      .ensureAlpha()
-      .raw()
-      .toBuffer({ resolveWithObject: true });
-    for (let y = 0; y < info.height; y++)
-      for (let x = 0; x < info.width; x++) {
-        const u = (2 * (x + pose.left)) / scale - 288,
-          v = (2 * (y + pose.top)) / scale;
-        if (
-          u >= 170 &&
-          v >= 146 &&
-          v <= 230 &&
-          v >= 146 + Math.max(0, u - 223) * 0.61 &&
-          (v < 190 || u > 195)
-        )
-          data[(y * info.width + x) * 4 + 3] = 0;
-      }
-    layers.push({
-      ...pose,
-      left: pose.left + 432 * scale,
-      input: await sharp(data, { raw: info }).png().toBuffer(),
-    });
-  }
   const { data: buf, info } = await sharp({
     create: {
       width: 144 * layers.length * scale,

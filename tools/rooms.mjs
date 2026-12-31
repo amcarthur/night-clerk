@@ -49,31 +49,3 @@ for (const key of ["cabin", "liftgate"]) {
     .webp({ quality: hd ? 91 : 94 })
     .toFile(outDir + key + ".webp");
 }
-// The reaching animation shares a fixed wrist pivot, independent of the finger spread.
-const cuts = [0, 536, 1056, 1660, 2172],
-  wrists = [257, 797, 1351, 1880];
-const hands = await Promise.all(
-  wrists.map(async (x, i) => ({
-    input: await sharp("art/reach.png")
-      .extract({
-        left: cuts[i],
-        top: 0,
-        width: cuts[i + 1] - cuts[i],
-        height: 724,
-      })
-      .png()
-      .toBuffer(),
-    top: 0,
-    left: 724 * i + 362 - x + cuts[i],
-  })),
-);
-const sheet = await sharp({
-  create: { width: 2896, height: 724, channels: 4, background: "#0000" },
-})
-  .composite(hands)
-  .png()
-  .toBuffer();
-await sharp(sheet)
-  .resize(hd ? 1152 : 576)
-  .webp({ quality: 93, alphaQuality: 97 })
-  .toFile(outDir + "reach.webp");

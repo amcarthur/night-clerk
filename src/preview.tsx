@@ -30,7 +30,6 @@ export function Preview(props: Props) {
     theme.cabin,
     theme.dial,
     theme.detail,
-    theme.reach,
     theme.landings.map((l) => l.image),
     theme.barrier,
     theme.button,

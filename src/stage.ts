@@ -53,7 +53,7 @@ export function preload(url: string) {
     );
   return loading.get(key)!;
 }
-type Plane = T.Mesh<T.PlaneGeometry, T.MeshBasicMaterial>;
+type Plane = T.Mesh<T.BufferGeometry, T.MeshBasicMaterial>;
 type Rig = {
   model: T.Object3D;
   mixer: T.AnimationMixer;
@@ -151,7 +151,6 @@ export class Stage {
     const files = new Set([
       t.background,
       ...(t.cabin ? [t.cabin] : []),
-      ...(t.reach ? [t.reach] : []),
       ...t.landings.map((l) => l.image),
       t.button,
       t.barrier,
@@ -428,11 +427,18 @@ export class Stage {
         (entered ? 1 + escape * 0.22 : 1 - recoil);
       const grabbing = caught && a.danger && data.clips.grip;
       const clip = grabbing || data.clips[pos.clip],
-        frame =
-          clip.frames[
-            Math.abs(Math.floor((caught ? a.duration : pos.phase) * clip.fps)) %
-              clip.frames.length
-          ];
+        frame = grabbing
+          ? clip.frames[
+              Math.min(
+                clip.frames.length - 1,
+                Math.floor((exit * clip.fps) / run.speed),
+              )
+            ]
+          : clip.frames[
+              Math.abs(
+                Math.floor((caught ? a.duration : pos.phase) * clip.fps),
+              ) % clip.frames.length
+            ];
       const wave =
         caught || pos.clip === "still"
           ? 0
@@ -517,6 +523,18 @@ export class Stage {
           drop * (Math.PI + wave * 0.049) * run.flip + entry * 0.19 * run.flip;
         if (side) m.scale.x *= run.flip * side * (1 - 0.23 * Math.abs(entry));
         else if (grabbing && pos.x * run.flip < 0) m.scale.x *= -1;
+        // Reach toward the clear opening on narrow devices, away from the trim.
+        if (grabbing) {
+          const edge = aperture * 0.48;
+          if (Math.abs(x + m.scale.x * 0.42) > edge) {
+            if (Math.abs(x) > 0.08)
+              m.scale.x = -Math.sign(x) * Math.abs(m.scale.x);
+            else
+              m.scale.x =
+                Math.sign(m.scale.x) *
+                Math.min(Math.abs(m.scale.x), (edge - Math.abs(x)) / 0.42);
+          }
+        }
         const tx = m.material.map!;
         tx.repeat.set(1 / data.columns, 1 / data.rows);
         tx.offset.set(
@@ -541,6 +559,35 @@ export class Stage {
           (fromDoor?.light ?? 1) *
           (0.51 + depth * 0.69 + 0.12 * Math.sin(depth * 24));
         m.material.color.setRGB(bright, bright * 0.95, bright * 0.94);
+        // Draw the same pixels a second time in front of the lattice. Only
+        // the hand polygon changes depth. It shares the body's pose and tint.
+        const reach = data.throughGate;
+        if (grabbing && reach?.frame === frame && run.barrier > 0.84) {
+          const hand = this.plane(
+            "fingers" + i,
+            data.src,
+            x,
+            0.5 - m.position.y,
+            m.scale.x,
+            h,
+            19.35,
+            opacity,
+          );
+          if (hand.userData.outline !== reach.outline) {
+            hand.geometry.dispose();
+            const uv = reach.outline.map(([u, v]) => new T.Vector2(u, v));
+            hand.geometry = new T.ShapeGeometry(new T.Shape(uv)).translate(
+              -0.5,
+              -0.5,
+              0,
+            );
+            hand.userData.outline = reach.outline;
+          }
+          hand.rotation.copy(m.rotation);
+          hand.material.color.copy(m.material.color);
+          hand.material.map!.repeat.copy(tx.repeat);
+          hand.material.map!.offset.copy(tx.offset);
+        }
       }
     });
     const flutter = run.cues.find(
@@ -607,58 +654,6 @@ export class Stage {
         mesh.material.map!.repeat.x = 0.5;
         mesh.material.map!.offset.x = dir > 0 ? 0.5 : 0;
         if (kick) mesh.material.color.multiplyScalar(1 + kick * 0.6);
-      }
-      if (
-        s.reach &&
-        hit &&
-        s.assets[hit.a.asset].clips.grip &&
-        since >= 0 &&
-        since < 0.83 &&
-        gate > 0.84
-      ) {
-        const base = hit.a.path.at(-1)!.x * run.flip;
-        const sign = base < 0 ? -1 : 1;
-        const wrist =
-          base + gateOffset(base, aperture, 1, gate, true) + 0.142 * sign;
-        const hole =
-          clamp(
-            Math.round((Math.abs(wrist) / aperture - 0.116) / 0.086),
-            0,
-            4,
-          ) *
-            0.086 +
-          0.116;
-        const extension = Math.min(
-          clamp(since / 0.17),
-          clamp((0.825 - since) / 0.19),
-        );
-        const size = Math.min(0.244, aperture * 0.36) * extension;
-        const cell =
-          since < 0.085
-            ? 0
-            : since < 0.17
-              ? 1
-              : since < 0.32
-                ? 2
-                : since < 0.48
-                  ? 3
-                  : since < 0.61
-                    ? 1
-                    : 0;
-        const grasp = this.plane(
-          "reach",
-          s.reach,
-          sign * aperture * hole + kick * 0.012 * Math.sin(137 * since),
-          0.425 + size * 0.44 - rise * 0.58,
-          size * sign,
-          size,
-          19.4,
-          1,
-          0xffe3bf,
-        );
-        grasp.material.map!.repeat.x = 0.25;
-        grasp.material.map!.offset.x = cell * 0.25;
-        grasp.rotation.z = sign * 0.039 * Math.sin(since * 20);
       }
       const frame = this.plane("cabin", s.cabin, 0, 0.5, cabin, 1, 20);
       if (s.dial) {

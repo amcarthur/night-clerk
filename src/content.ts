@@ -23,6 +23,15 @@ const clip = z.object({
 export const assetSchema = z.object({
   src: path,
   kind: z.enum(["sprite", "glb"]),
+  throughGate: z
+    .object({
+      frame: z.int().nonnegative(),
+      outline: z
+        .array(z.tuple([ratio, ratio]))
+        .min(3)
+        .max(128),
+    })
+    .optional(),
   columns: z.int().min(1).max(64),
   rows: z.int().min(1).max(64),
   clips: z
@@ -130,7 +139,6 @@ export const themeSchema = z
     cabin: path.optional(),
     detail: z.record(z.string(), path).optional(),
     dial: z.boolean().optional(),
-    reach: path.optional(),
     route: z.array(z.number().int().min(0).max(24)).length(25).optional(),
     landings: z
       .array(

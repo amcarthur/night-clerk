@@ -17,7 +17,6 @@ describe("Hotel Vesper", () => {
   it("ships every required asset", () => {
     for (const file of [
       hotel.ambient,
-      hotel.reach!,
       ...Object.values(hotel.detail!),
       hotel.bank!.file,
       hotel.cabin!,

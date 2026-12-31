@@ -35,6 +35,7 @@ The 25-stop version supersedes the desk prototype. Release art comes from 30 lan
 - [x] Delay the disguise switch to the last step. Add an ordinary guest with the same approach. Check timing across seeded descents.
 - [x] Start with the gate closed, animate the initial release, carry blocked visitors away with the landing and let survivors cross the threshold at full opacity.
 - [x] Draw, pack and review the sprinter's four-pose reach at impact.
+- [x] Replace the separate claw with the actual fingers of the sprinter. Keep the wrist behind the grille, use the same texture and lighting on both sides, and check side approaches in portrait.
 
 
 
