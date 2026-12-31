@@ -1,0 +1,158 @@
+import { z } from "zod";
+
+const ratio = z.number().min(0).max(1);
+const id = z
+  .string()
+  .regex(/^[\w -]+$/)
+  .min(1)
+  .max(64);
+const path = z
+  .string()
+  .min(1)
+  .refine(
+    (s) =>
+      /^(https:\/\/|blob:|data:(image|model|audio|application)\/|[.\w-]+(\/|$))/.test(
+        s,
+      ) && !s.includes(".."),
+    "Use a local asset or HTTPS URL",
+  );
+const clip = z.object({
+  frames: z.array(z.int().min(0)).min(1),
+  fps: z.number().positive().max(120),
+});
+export const assetSchema = z.object({
+  src: path,
+  kind: z.enum(["sprite", "glb"]),
+  columns: z.int().min(1).max(64),
+  rows: z.int().min(1).max(64),
+  clips: z.record(id, clip),
+  eyes: z.tuple([ratio, ratio]),
+  height: z.number().min(0.1).max(3),
+});
+const step = z.object({
+  at: ratio,
+  x: z.number().min(-2).max(2),
+  progress: z.number().min(-1).max(1.5),
+  ease: z.number().min(0.15).max(6),
+  clip: id,
+});
+const actor = z
+  .object({
+    asset: id,
+    mask: id.optional(),
+    danger: z.boolean(),
+    start: z.number().min(0),
+    duration: z.number().min(0.6).max(60),
+    distance: z.number().min(1.1).max(40),
+    rate: z.number().min(0).max(10),
+    reveal: ratio,
+    attack: id,
+    path: z.array(step).min(2).max(60),
+  })
+  .superRefine((a, ctx) => {
+    if (
+      a.path[0].at !== 0 ||
+      a.path.at(-1)?.at !== 1 ||
+      a.path.some((p, i) => i > 0 && p.at <= a.path[i - 1].at)
+    )
+      ctx.addIssue({
+        code: "custom",
+        message: "Path must increase strictly from 0 to 1",
+      });
+  });
+export const effects = [
+  "flicker",
+  "blackout",
+  "phone",
+  "knock",
+  "breath",
+  "warp",
+  "flash",
+  "cold",
+  "bell",
+  "step",
+  "slam",
+  "safe",
+  "lost",
+  "strike",
+  "hiss",
+  "clock",
+] as const;
+const event = z.object({
+  at: z.number().min(0).max(120),
+  effect: z.enum(effects),
+  when: z.enum(["always", "open", "closed"]),
+  pan: z.number().min(-1).max(1),
+  level: ratio,
+  duration: z.number().positive().max(20),
+});
+const entry = z.object({
+  name: id,
+  weight: z.number().min(0).max(100),
+  min: z.int().min(0).max(5),
+  speed: z.number().min(0.25).max(3),
+  actors: z.array(actor).min(1).max(8),
+  events: z.array(event).max(100),
+});
+const attack = z.object({
+  image: path,
+  mode: z.enum(["lunge", "blink", "swarm"]),
+  duration: z.number().min(0.4).max(8),
+  cue: z.enum(effects),
+  line: z.string().max(140),
+});
+export const themeSchema = z
+  .object({
+    name: id,
+    title: z.string().min(1).max(28),
+    date: z.string().max(40),
+    background: path,
+    barrier: path,
+    button: path,
+    ambient: path,
+    light: z.number().min(0.1).max(2),
+    grain: ratio,
+    tint: z.string().regex(/^#[a-f\d]{6}$/i),
+    accent: z.string().regex(/^#[a-f\d]{6}$/i),
+    volume: ratio,
+    sounds: z.partialRecord(z.enum(effects), path),
+    assets: z.record(id, assetSchema),
+    attacks: z.record(id, attack),
+    encounters: z.array(entry).min(1).max(500),
+  })
+  .superRefine((t, c) => {
+    const bad = (message: string) => c.addIssue({ code: "custom", message });
+    if (!t.encounters.some((e) => !e.min && e.weight))
+      bad("No opening encounter");
+    if (!Object.keys(t.assets).length) bad("Missing cast");
+    for (const [n, a] of Object.entries(t.assets))
+      for (const clip of Object.values(a.clips))
+        if (clip.frames.some((f) => f >= a.columns * a.rows))
+          bad(n + ": frame outside atlas");
+    for (const e of t.encounters)
+      for (const a of e.actors) {
+        if (!Object.hasOwn(t.attacks, a.attack))
+          bad(e.name + ": unknown attack " + a.attack);
+        for (const key of [a.asset, ...(a.mask ? [a.mask] : [])]) {
+          if (!Object.hasOwn(t.assets, key)) {
+            bad(e.name + ": missing asset " + key);
+            continue;
+          }
+          for (const p of a.path)
+            if (!Object.hasOwn(t.assets[key].clips, p.clip))
+              bad(key + ": missing clip " + p.clip);
+        }
+      }
+  });
+export type Theme = z.infer<typeof themeSchema>;
+export type Asset = z.infer<typeof assetSchema>;
+export type Encounter = z.infer<typeof entry>;
+export type Actor = z.infer<typeof actor>;
+export type Cue = z.infer<typeof event>;
+export type Effect = Cue["effect"];
+export const parse = (json: unknown) => themeSchema.parse(json);
+export function assetUrl(path: string) {
+  if (/^(https:|blob:|data:)/.test(path)) return path;
+  const base = import.meta.env.VITE_ASSET_BASE || import.meta.env.BASE_URL;
+  return base.replace(/\/?$/, "/") + path;
+}

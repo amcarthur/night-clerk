@@ -1,0 +1,465 @@
+import * as T from "three";
+import { assetUrl, type Theme, type Actor, type Asset } from "./content";
+import { clamp, pose, random, type EncounterRun } from "./engine";
+const vertexShader = `varying vec2 vUv;
+void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
+const fragmentShader = `varying vec2 vUv;
+uniform sampler2D world;
+uniform float t,light,grain,warp,cold,impact,fade;
+uniform vec3 tint;
+void main(){
+ vec2 uv=vUv;
+ uv.x+=warp*(.008*sin(uv.y*36.+t*5.)+.004*sin(uv.y*99.-t*19.));
+ vec3 c=texture2D(world,uv).rgb;
+ float n=fract(sin(dot(gl_FragCoord.xy,vec2(17.43,61.13))+floor(t*13.))*1432.4);
+ float vig=1.-smoothstep(.24,.77,distance(uv,vec2(.50,.50)))*.47;
+ float flicker=.991+.011*sin(t*5.)+.008*sin(t*17.);
+ c*=mix(1.,light*flicker,smoothstep(.24,.27,uv.y))*vig*tint;
+ c=mix(c,vec3(c.b*.65,c.g*.9,c.r*1.25),cold);
+ c+=vec3(.31,-.04,-.02)*impact;
+ c+=grain*(n-.5)*.15;
+ c=floor(c*48.+mod(gl_FragCoord.x+gl_FragCoord.y,2.)*.36+.3)/48.;
+ gl_FragColor=vec4(c*fade,1.);
+}`;
+const loading = new Map<string, Promise<HTMLImageElement>>();
+export function preload(url: string) {
+  const key = assetUrl(url);
+  if (!loading.has(key))
+    loading.set(
+      key,
+      new Promise<HTMLImageElement>((res, rej) => {
+        const image = new Image();
+        image.crossOrigin = "anonymous";
+        image.onload = () => res(image);
+        image.onerror = () => {
+          loading.delete(key);
+          rej(Error("Cannot load " + url.slice(0, 70)));
+        };
+        image.src = key;
+      }),
+    );
+  return loading.get(key)!;
+}
+type Plane = T.Mesh<T.PlaneGeometry, T.MeshBasicMaterial>;
+type Rig = {
+  model: T.Object3D;
+  mixer: T.AnimationMixer;
+  clips: T.AnimationClip[];
+  size: number;
+};
+export class Stage {
+  gl: T.WebGLRenderer;
+  scene = new T.Scene();
+  post = new T.Scene();
+  cam = new T.OrthographicCamera(-1, 1, 0.5, -0.5, 0.01, 50);
+  screen = new T.OrthographicCamera(-0.5, 0.5, 0.5, -0.5, 0.01, 5);
+  target = new T.WebGLRenderTarget(2, 2, {
+    minFilter: T.NearestFilter,
+    magFilter: T.NearestFilter,
+  });
+  planes = new Map<string, Plane>();
+  textures = new Map<string, T.Texture>();
+  rigs = new Map<string, Rig>();
+  point = new T.PointLight(0xffb474, 2, 4);
+  sparks: T.Points;
+  props = {
+    world: { value: this.target.texture },
+    t: { value: 0 },
+    light: { value: 1 },
+    grain: { value: 0 },
+    warp: { value: 0 },
+    cold: { value: 0 },
+    impact: { value: 0 },
+    fade: { value: 1 },
+    tint: { value: new T.Color() },
+  };
+  shader = new T.ShaderMaterial({
+    uniforms: this.props,
+    vertexShader,
+    fragmentShader,
+  });
+  aspect = 1;
+  span = 1;
+  quality = 1;
+  disposed = false;
+  constructor(
+    public canvas: HTMLCanvasElement,
+    public theme: Theme,
+  ) {
+    this.gl = new T.WebGLRenderer({
+      canvas,
+      alpha: false,
+      antialias: false,
+      powerPreference: "low-power",
+    });
+    this.cam.position.z = 10;
+    this.screen.position.z = 1;
+    this.post.add(new T.Mesh(new T.PlaneGeometry(1, 1), this.shader));
+    this.scene.add(new T.AmbientLight(0xfff0ee, 1.1), this.point);
+    const coords = [],
+      rng = random(331);
+    for (let i = 0; i < 90; i++)
+      coords.push((rng() - 0.5) * 1.8, (rng() - 0.5) * 1.35, 2);
+    const geo = new T.BufferGeometry();
+    geo.setAttribute("position", new T.Float32BufferAttribute(coords, 3));
+    this.sparks = new T.Points(
+      geo,
+      new T.PointsMaterial({
+        color: 0xffc570,
+        size: 1,
+        sizeAttenuation: false,
+        transparent: true,
+        opacity: 0.27,
+        depthWrite: false,
+      }),
+    );
+    this.sparks.renderOrder = 18;
+    this.scene.add(this.sparks);
+    this.resize();
+  }
+  resize() {
+    const w = this.canvas.clientWidth || 1,
+      h = this.canvas.clientHeight || 1;
+    this.aspect = w / h;
+    this.span = clamp(this.aspect, 0.68, 16 / 9);
+    this.cam.left = -this.span / 2;
+    this.cam.right = this.span / 2;
+    this.cam.updateProjectionMatrix();
+    const height = Math.round(
+        clamp(h * devicePixelRatio, 240, 360) * this.quality,
+      ),
+      width = Math.round(this.span * height);
+    this.gl.setSize(width, height, false);
+    this.target.setSize(width, height);
+  }
+  async load() {
+    const t = this.theme;
+    const files = new Set([
+      t.background,
+      t.button,
+      t.barrier,
+      ...Object.values(t.attacks).map((a) => a.image),
+      ...Object.values(t.assets)
+        .filter((a) => a.kind === "sprite")
+        .map((a) => a.src),
+    ]);
+    await Promise.all(
+      [...files].map(async (src) => {
+        const image = await preload(src);
+        if (this.disposed) return;
+        const map = new T.Texture(image);
+        map.magFilter = T.NearestFilter;
+        map.minFilter = T.LinearMipMapLinearFilter;
+        map.needsUpdate = true;
+        this.textures.set(src, map);
+      }),
+    );
+    await Promise.all(
+      Object.entries(t.assets).map(async ([key, a]) => {
+        if (a.kind === "sprite") return;
+        const { GLTFLoader } =
+          await import("three/addons/loaders/GLTFLoader.js");
+        const { clone } = await import("three/addons/utils/SkeletonUtils.js");
+        const gltf = await new GLTFLoader().loadAsync(assetUrl(a.src));
+        for (const name of Object.keys(a.clips))
+          if (!gltf.animations.some((c) => c.name === name))
+            throw Error(key + ": missing GLB clip " + name);
+        const copies = Math.max(1, ...t.encounters.map((e) => e.actors.length));
+        for (let i = 0; i < copies; i++) {
+          const obj = clone(gltf.scene);
+          const box = new T.Box3().setFromObject(obj),
+            pivot = box.getCenter(new T.Vector3());
+          obj.position.sub(new T.Vector3(pivot.x, box.min.y, pivot.z));
+          const model = new T.Group();
+          model.add(obj);
+          model.visible = false;
+          this.scene.add(model);
+          this.rigs.set(key + i, {
+            model,
+            mixer: new T.AnimationMixer(obj),
+            clips: gltf.animations,
+            size: box.max.y - box.min.y,
+          });
+        }
+      }),
+    );
+    const size = 96,
+      alpha = new Uint8Array(size * size * 4);
+    for (let y = 0; y < size; y++)
+      for (let x = 0; x < size; x++) {
+        const v = 1 - clamp(Math.hypot(x - 48, y - 48) / 48);
+        alpha.set([255, 255, 255, v * v * 255], 4 * (y * size + x));
+      }
+    const glow = new T.DataTexture(alpha, size, size);
+    glow.needsUpdate = true;
+    this.textures.set("@", glow);
+  }
+  plane(
+    id: string,
+    file: string,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    order: number,
+    opacity = 1,
+    shade = 0xffffff,
+  ) {
+    let m = this.planes.get(id);
+    const source = this.textures.get(file)!;
+    if (!m) {
+      m = new T.Mesh(
+        new T.PlaneGeometry(1, 1),
+        new T.MeshBasicMaterial({ transparent: true, depthWrite: false }),
+      );
+      this.planes.set(id, m);
+      this.scene.add(m);
+    }
+    if (m.userData.src !== file) {
+      m.material.map?.dispose();
+      m.material.map = source.clone();
+      m.material.map.needsUpdate = true;
+      m.material.needsUpdate = true;
+      m.userData.src = file;
+    }
+    m.visible = true;
+    m.position.set(x, 0.5 - y, order * 0.1);
+    m.scale.set(w, h, 1);
+    m.renderOrder = order;
+    m.material.opacity = opacity;
+    m.material.color.setHex(shade, T.NoColorSpace);
+    return m;
+  }
+  draw(run: EncounterRun, t: number, death = -1, reduced = false) {
+    for (const obj of this.planes.values()) obj.visible = false;
+    for (const rig of this.rigs.values()) rig.model.visible = false;
+    const s = this.theme,
+      p = this.props,
+      now = run.time;
+    p.t.value = t;
+    p.light.value = s.light;
+    p.grain.value = s.grain;
+    p.warp.value = 0;
+    p.cold.value = 0;
+    p.impact.value = 0;
+    p.fade.value = 1;
+    p.tint.value.setHex(parseInt(s.tint.slice(1), 16), T.NoColorSpace);
+    for (const c of run.cues) {
+      const age = (now - c.at) / c.duration;
+      if (age < 0 || age > 1) continue;
+      const f = c.level * Math.sin(Math.PI * age);
+      if (c.effect === "blackout") p.light.value *= 1 - f;
+      if (c.effect === "flicker")
+        p.light.value *=
+          1 - f * (reduced ? 0.25 : 0.55 + 0.42 * Math.sin(age * 21));
+      if (c.effect === "cold") p.cold.value = f;
+      if (c.effect === "flash") p.light.value += f * 0.7;
+      if (c.effect === "warp" && !reduced) p.warp.value = f;
+    }
+    this.point.position.set(-0.34, 0.3, 1.75);
+    this.point.intensity = 2 * p.light.value;
+    this.plane("hall", s.background, 0, 0.5, 16 / 9, 1, 0);
+    this.sparks.position.set(
+      Math.sin(t * 0.19) * 0.03,
+      Math.cos(t * 0.13) * 0.12,
+      0,
+    );
+    const lamps = [
+      [-0.43, 0.24],
+      [0.43, 0.24],
+      [-0.19, 0.366],
+      [0.19, 0.366],
+      [0, 0.209],
+      [-0.83, 0.39],
+    ];
+    lamps.forEach(([x, y], i) => {
+      const g = this.plane(
+        "lamp" + i,
+        "@",
+        x,
+        y,
+        0.21,
+        0.22,
+        1,
+        (0.26 + 0.04 * Math.sin(4 * t + i)) * s.light,
+        0xff9c45,
+      );
+      g.material.blending = T.AdditiveBlending;
+    });
+    const visible = run.entry.actors
+      .map((a, i) => ({ a, i, pos: pose(a, now) }))
+      .sort((a, b) => a.pos.depth - b.pos.depth);
+    visible.forEach(({ a, i, pos }, j) => {
+      const exit = pos.elapsed - a.duration;
+      if (pos.elapsed < 0 || (exit > 0.48 && run.failed?.a !== a)) return;
+      const data = s.assets[pos.key];
+      const done = exit >= 0,
+        escape = done && run.failed?.a !== a ? clamp(exit / 0.48) : 0;
+      const depth = pos.depth * (a.danger ? 1 - escape * 0.28 : 1);
+      const clip = data.clips[pos.clip],
+        frame =
+          clip.frames[
+            Math.abs(Math.floor(pos.phase * clip.fps)) % clip.frames.length
+          ];
+      const wave =
+        pos.clip === "still"
+          ? 0
+          : Math.sin((pos.phase * clip.fps * Math.PI) / 2);
+      const h =
+        0.66 *
+        depth *
+        data.height *
+        (1 + 0.006 * Math.sin(t * 3) + wave * wave * 0.012);
+      const x =
+        (pos.x * run.flip + wave * 0.009) * depth +
+        (!a.danger ? escape * escape * 0.46 * (pos.x < 0 ? -1 : 1) : 0);
+      const foot = 0.474 + 0.349 * depth;
+      const order = 3 + j * 1.7;
+      const opacity = clamp(pos.elapsed * 3) * (1 - escape);
+      this.plane(
+        "shade" + i,
+        "@",
+        x,
+        foot - 0.01,
+        h * 0.78,
+        h * 0.106,
+        order - 0.1,
+        opacity * 0.96,
+        0x000000,
+      );
+      if (data.kind === "glb") {
+        const rig = this.rigs.get(pos.key + i)!;
+        rig.model.visible = true;
+        rig.model.position.set(x, 0.5 - foot, order * 0.1);
+        rig.model.scale.setScalar(h / rig.size);
+        rig.mixer.stopAllAction();
+        rig.mixer
+          .clipAction(T.AnimationClip.findByName(rig.clips, pos.clip)!)
+          .play();
+        rig.mixer.setTime(pos.phase);
+      } else {
+        const map = this.textures.get(data.src)!;
+        const ratio =
+          (((map.image as HTMLImageElement).width /
+            (map.image as HTMLImageElement).height) *
+            data.rows) /
+          data.columns;
+        const m = this.plane(
+          "actor" + i,
+          data.src,
+          x,
+          foot - h / 2,
+          h * ratio * clamp(this.span / this.aspect, 1, 1.35),
+          h,
+          order,
+          opacity,
+        );
+        const tx = m.material.map!;
+        tx.repeat.set(1 / data.columns, 1 / data.rows);
+        tx.offset.set(
+          (frame % data.columns) / data.columns,
+          1 - (1 + Math.floor(frame / data.columns)) / data.rows,
+        );
+        const bright = 0.36 + depth * 0.89 + 0.12 * Math.sin(depth * 24);
+        m.material.color.setRGB(bright, bright * 0.95, bright * 0.94);
+      }
+      if (a.danger && pos.reveal) {
+        const [y, spread] = data.eyes;
+        for (const dir of [-1, 1]) {
+          const eye = this.plane(
+            "eye" + i + dir,
+            "@",
+            x + h * spread * dir,
+            foot - h * (1 - y),
+            Math.max(h * 0.1, 0.022),
+            Math.max(h * 0.065, 0.018),
+            order + 0.1,
+            opacity,
+            0xff2015,
+          );
+          eye.material.blending = T.AdditiveBlending;
+          this.plane(
+            "pupil" + i + dir,
+            "@",
+            eye.position.x,
+            foot - h * (1 - y),
+            Math.max(h * 0.05, 0.012),
+            Math.max(h * 0.04, 0.012),
+            order + 0.2,
+            opacity,
+            0xffedd3,
+          );
+        }
+      }
+    });
+    const gate = run.barrier;
+    if (gate > 0)
+      this.plane(
+        "gate",
+        s.barrier,
+        0,
+        gate * 0.753 - 0.39,
+        0.77,
+        0.78,
+        19,
+        1,
+        0xc8b3ad,
+      );
+    const counter = this.plane(
+      "counter",
+      s.background,
+      0,
+      0.873,
+      16 / 9,
+      0.254,
+      20,
+    );
+    counter.material.map!.repeat.y = 0.254;
+    if (death >= 0 && run.failed) {
+      const a = s.attacks[run.failed.a.attack],
+        v = clamp(death / a.duration);
+      const jolt = reduced ? 0 : Math.sin(v * 120) * 0.018 * (1 - v);
+      const scale =
+        a.mode === "lunge"
+          ? 1.02 + 0.55 * Math.sqrt(v)
+          : a.mode === "swarm"
+            ? 1.5 - 0.42 * Math.sin(Math.PI * v)
+            : 1 + 0.32 * Math.floor(v * 3);
+      const blind = a.mode === "blink" && (v < 0.16 || (v > 0.36 && v < 0.52));
+      this.plane(
+        "attack",
+        a.image,
+        jolt,
+        0.5 + 2 * jolt,
+        (scale * 16) / 9,
+        scale,
+        25,
+        blind ? 0 : clamp(v * 18),
+      );
+      p.warp.value = reduced ? 0 : a.mode === "swarm" ? 1.6 : 0.36;
+      p.impact.value = blind ? 0 : Math.max(0, 1 - v * 3);
+      p.fade.value = blind ? 0.06 : clamp((1 - v) * 3.2);
+    }
+    this.gl.setRenderTarget(this.target);
+    this.gl.render(this.scene, this.cam);
+    this.gl.setRenderTarget(null);
+    this.gl.render(this.post, this.screen);
+  }
+  dispose() {
+    this.disposed = true;
+    for (const tx of this.textures.values()) tx.dispose();
+    for (const scene of [this.scene, this.post])
+      scene.traverse((o) => {
+        if (o instanceof T.Mesh || o instanceof T.Points) {
+          o.geometry.dispose();
+          for (const m of [o.material].flat()) {
+            m.map?.dispose();
+            m.dispose();
+          }
+          if (o instanceof T.SkinnedMesh) o.skeleton.dispose();
+        }
+      });
+    this.target.dispose();
+    this.gl.dispose();
+  }
+}

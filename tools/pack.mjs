@@ -1,0 +1,100 @@
+import sharp from "sharp";
+import { existsSync, writeFileSync } from "node:fs";
+// Clean light matte pixels if the exporter baked a preview grid into the grille.
+async function plate(name, width, matte = false) {
+  const raw = await sharp("art/" + name + ".png")
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  const { data, info } = raw;
+  if (matte)
+    for (let i = 0; i < data.length; i += 4)
+      if (data[i + 2] > 162 && data[i] > 160) data[i + 3] = 0;
+  const file = "public/" + name + ".webp";
+  const out = await sharp(data, { raw: info })
+    .resize(width)
+    .webp({ quality: 95, alphaQuality: 96 })
+    .toFile(file);
+  console.log(file, out.width, out.height, out.size);
+}
+for (const [key, w] of Object.entries({
+  vesper: 864,
+  bell: 72,
+  grille: 288,
+  grin: 480,
+  veil: 480,
+  nest: 480,
+}))
+  if (existsSync("art/" + key + ".png")) await plate(key, w, key === "grille");
+const sheets = process.argv.slice(2);
+for (const name of sheets.length ? sheets : ["porter"]) {
+  const {
+    data,
+    info: { width: w, height: h },
+  } = await sharp("art/" + name + ".png")
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  const cols = Array(w).fill(0);
+  for (let i = 0; i < w * h; i++) if (data[4 * i + 3] > 80) cols[i % w]++;
+  const cuts = [0];
+  for (let j = 1; j < 4; j++) {
+    const x = (j * w) / 4;
+    let best = 1e6,
+      c = 0;
+    for (let p = Math.floor(x - w * 0.06); p <= x + w * 0.06; p++) {
+      const cost = cols[p] + Math.abs(p - x) / w;
+      if (cost < best) {
+        best = cost;
+        c = p;
+      }
+    }
+    if (best >= 3) console.warn(name, "Check separation", j, Math.floor(best));
+    cuts.push(c);
+  }
+  cuts.push(w);
+  const layers = [];
+  for (let j = 0; j < 4; j++) {
+    let left = w,
+      top = h,
+      right = 0,
+      bottom = 0;
+    for (let y = 0; y < h; y++)
+      for (let x = cuts[j]; x < cuts[j + 1]; x++)
+        if (data[(y * w + x) * 4 + 3] > 98) {
+          left = Math.min(left, x);
+          right = Math.max(right, x);
+          top = Math.min(top, y);
+          bottom = Math.max(bottom, y);
+        }
+    if (right <= left) throw Error(name + " needs four solid frames");
+    const { data: input, info } = await sharp(data, {
+      raw: { width: w, height: h, channels: 4 },
+    })
+      .extract({ left, top, width: right - left + 1, height: bottom - top + 1 })
+      .resize({ width: 140, height: 190, fit: "inside" })
+      .modulate({ saturation: 1.28, brightness: 1.14 })
+      .png()
+      .toBuffer({ resolveWithObject: true });
+    layers.push({
+      input,
+      left: 144 * j + Math.floor((144 - info.width) / 2),
+      top: 191 - info.height,
+    });
+  }
+  const { data: buf, info } = await sharp({
+    create: { width: 576, height: 192, channels: 4, background: "#0000" },
+  })
+    .composite(layers)
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  for (let i = 0; i < buf.length; i += 4) {
+    buf[i + 3] = buf[i + 3] < 110 ? 0 : 255;
+    for (let k = 0; k < 3; k++)
+      buf[i + k] = Math.min(255, Math.round(buf[i + k] / 10) * 10);
+  }
+  await sharp(buf, { raw: info })
+    .webp({ lossless: true })
+    .toFile("public/" + name + ".webp");
+  console.log(name, cuts);
+}

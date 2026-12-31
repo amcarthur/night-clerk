@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"
+    />
+    <meta name="theme-color" content="#100913" />
+    <title>Night Clerk — Hotel Vesper</title>
+    <meta
+      name="description"
+      content="One bell. Six hours. Let the living through the gate at the Hotel Vesper. An original one-button pixel horror game."
+    />
+    <link rel="icon" href="./bell.webp" />
+  </head>
+  <body>
+    <main id="game" data-state="loading">
+      <canvas aria-label="The guest corridor" id="scene"></canvas>
+      <div id="shade"></div>
+      <header>
+        <div id="badge"><i></i><span id="date"></span></div>
+        <nav>
+          <button id="sound" title="Mute sound" aria-label="Mute sound">
+            <svg viewBox="0 0 24 24">
+              <path d="M3 9h4l5-5v16l-5-5H3Z" />
+              <path class="waves" d="M15 8q4 4 0 8m3-11q7 7 0 14" />
+              <path class="cross" d="m16 9 6 6m0-6-6 6" />
+            </svg>
+          </button>
+          <button id="full" title="Full screen" aria-label="Full screen">
+            <svg viewBox="0 0 24 24">
+              <path d="M3 9V4h6m6 0h6v5m0 6v5h-6m-6 0H3v-5" />
+            </svg>
+          </button>
+        </nav>
+      </header>
+      <section id="cover">
+        <div class="crest">
+          <span></span
+          ><svg viewBox="0 0 104 42" fill="currentColor">
+            <path
+              id="wing"
+              d="M44 17 33 9 17 5H1l6 6h10l18 5 9 6zM9 14l6 6 14 1 14 5-8-7-13-4zM18 23l7 5h9l10 2-9-6zM27 31l9 4 9-3z"
+            />
+            <use href="#wing" transform="translate(104 0) scale(-1 1)" />
+            <path
+              fill-rule="evenodd"
+              d="M52 1l10 14-6 12-4 14-4-14-6-12zm0 8-5 7 5 8 5-8z"
+            /></svg
+          ><span></span>
+        </div>
+        <div id="house"></div>
+        <h1></h1>
+        <div class="flourish"><b></b></div>
+      </section>
+      <section id="status">
+        <span id="clock"></span><span class="separator"></span
+        ><span id="saved"></span>
+      </section>
+      <section id="report" aria-live="polite">
+        <div id="kicker"></div>
+        <h2></h2>
+        <div id="line"></div>
+        <div id="stats"></div>
+        <div class="actions">
+          <button id="share">Copy challenge</button
+          ><button id="again">Watch replay</button>
+        </div>
+      </section>
+      <div id="tip" role="status"></div>
+      <button id="bell">
+        <img alt="" draggable="false" /><span class="plate"
+          ><b id="label">Loading</b></span
+        >
+      </button>
+      <footer><span id="foot"></span></footer>
+      <div id="failure" hidden></div>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

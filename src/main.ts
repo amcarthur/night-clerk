@@ -1,0 +1,313 @@
+import "./style.css";
+import { Night, EncounterRun, clamp, type Tape } from "./engine";
+import { Stage } from "./stage";
+import { Sound } from "./sound";
+import { hotel as theme } from "./hotel";
+import { assetUrl } from "./content";
+const el = (id: string) => document.getElementById(id)!;
+const game = el("game"),
+  bell = el("bell"),
+  label = el("label"),
+  tip = el("tip"),
+  canvas = el("scene") as HTMLCanvasElement;
+const audio = new Sound(theme);
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const touch = matchMedia("(pointer:coarse)").matches;
+const query = new URLSearchParams(location.search);
+const locked = query.has("seed") ? Number(query.get("seed")) >>> 0 : undefined;
+const rand = () => crypto.getRandomValues(new Uint32Array(1))[0];
+let stage: Stage,
+  night: Night,
+  replaying: Tape | undefined,
+  replayIndex = 0,
+  state = "loading",
+  started = 0,
+  death = 0,
+  hidden = 0,
+  last = 0,
+  ticks = 0,
+  slow = 0,
+  down = false;
+const idle = new EncounterRun({
+  ...theme.encounters[0],
+  actors: [],
+  events: [],
+});
+const clock = () => performance.now() / 1000;
+const set = (id: string, value: string) => {
+  const node = el(id);
+  if (node.textContent !== value) node.textContent = value;
+};
+const change = (s: string) => {
+  state = s;
+  game.dataset.state = s;
+};
+function fail(e: unknown) {
+  change("error");
+  el("failure").hidden = false;
+  el("failure").textContent =
+    e instanceof Error
+      ? e.message
+      : "Unable to open the hotel. Check WebGL 2 and reload.";
+  const retry = document.createElement("button");
+  retry.textContent = "Try again";
+  retry.onclick = () => location.reload();
+  el("failure").append(retry);
+}
+function start(tape?: Tape) {
+  replaying = tape;
+  replayIndex = 0;
+  night = new Night(theme, tape?.seed ?? locked ?? rand());
+  started = clock();
+  down = false;
+  bell.classList.remove("down");
+  change("play");
+  audio.unlock();
+  audio.play("bell");
+  set(
+    "foot",
+    tape
+      ? "Replay  /  " + tape.seed
+      : touch
+        ? "Release to open"
+        : "Space or hold the bell",
+  );
+  set("label", tape ? "End replay" : "Hold to close");
+  tip.textContent = "";
+}
+function press(on: boolean) {
+  if (state === "ready" || state === "end") {
+    if (on) start();
+    return;
+  }
+  if (state !== "play") return;
+  if (replaying) {
+    if (on) start();
+    return;
+  }
+  if (on === down) return;
+  down = on;
+  night.press(clock() - started, on);
+  if (on) audio.unlock();
+  audio.play(on ? "slam" : "knock", on ? 0.78 : 0.37);
+}
+bell.addEventListener("pointerdown", (e) => {
+  if (!e.isPrimary || e.button !== 0) return;
+  e.preventDefault();
+  bell.setPointerCapture(e.pointerId);
+  press(true);
+});
+for (const type of ["pointerup", "pointercancel", "lostpointercapture"])
+  bell.addEventListener(type, () => press(false));
+bell.addEventListener("contextmenu", (e) => e.preventDefault());
+bell.addEventListener("click", (e) => {
+  if (!e.detail && state !== "play") press(true);
+});
+window.addEventListener("keydown", (e) => {
+  if (
+    e.code === "Space" ||
+    (e.code === "Enter" && document.activeElement === bell)
+  ) {
+    if (
+      e.target instanceof HTMLButtonElement &&
+      e.target !== bell &&
+      e.code === "Enter"
+    )
+      return;
+    e.preventDefault();
+    if (!e.repeat) press(true);
+  }
+});
+window.addEventListener("keyup", (e) => {
+  if (e.code === "Space" || e.code === "Enter") press(false);
+});
+window.addEventListener("blur", () => press(false));
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    press(false);
+    hidden = clock();
+    void audio.ctx?.suspend();
+  } else if (hidden) {
+    const delta = clock() - hidden;
+    started += delta;
+    death += delta;
+    hidden = 0;
+    void audio.ctx?.resume().catch(() => {});
+  }
+});
+function mute(v: boolean) {
+  audio.volume(v);
+  el("sound").classList.toggle("muted", v);
+  el("sound").title = v ? "Enable sound" : "Mute sound";
+  el("sound").setAttribute("aria-label", el("sound").title);
+}
+el("sound").onclick = () => {
+  audio.unlock();
+  mute(!audio.muted);
+  audio.play("bell", 0.5);
+  try {
+    localStorage.setItem("quiet", String(audio.muted));
+  } catch {}
+};
+if (!document.fullscreenEnabled) el("full").style.display = "none";
+el("full").onclick = () => {
+  void (
+    document.fullscreenElement
+      ? document.exitFullscreen()
+      : game.requestFullscreen()
+  ).catch(() => {});
+};
+el("share").onclick = async () => {
+  const url = new URL(location.href);
+  url.search = "?seed=" + night.tape.seed;
+  try {
+    await navigator.clipboard.writeText(url.href);
+    set("share", "Link copied");
+  } catch {
+    window.prompt("Challenge link", url.href);
+  }
+};
+el("again").onclick = () => start(night.tape);
+function report() {
+  change("end");
+  tip.textContent = "";
+  bell.classList.remove("down");
+  const success = night.end === "dawn",
+    fail = night.run.failed;
+  set(
+    "kicker",
+    success ? "06:00 AM  ·  Hotel Vesper" : hour() + "  ·  Shift ended",
+  );
+  document.querySelector("h2")!.textContent = success
+    ? night.totalLost
+      ? "Morning light"
+      : "All accounted for"
+    : fail
+      ? "You let it in"
+      : "No vacancy";
+  set(
+    "line",
+    fail
+      ? theme.attacks[fail.a.attack].line
+      : success
+        ? "The day clerk finds your initials in the dust."
+        : "Two guests were left in the hall.",
+  );
+  set(
+    "stats",
+    night.totalSaved + " saved   /   " + night.totalLost + " turned away",
+  );
+  set("foot", "Shift № " + night.tape.seed);
+  set("label", "New shift");
+  set("share", "Copy challenge");
+}
+const hour = () =>
+  String(Math.floor(night.index / 2) || 12).padStart(2, "0") +
+  ":" +
+  (night.index % 2 ? "30" : "00") +
+  " AM";
+function tick() {
+  if (hidden) {
+    requestAnimationFrame(tick);
+    return;
+  }
+  const now = clock(),
+    dt = now - last;
+  if ((state === "ready" && dt < 0.032) || (state === "end" && dt < 0.05)) {
+    requestAnimationFrame(tick);
+    return;
+  }
+  last = now;
+  if (state === "play") {
+    if (dt > 0.027) slow++;
+    if (++ticks >= 100) {
+      const next = clamp(
+        stage.quality + (slow > 40 ? -0.15 : slow < 6 ? 0.075 : 0),
+        0.65,
+        1,
+      );
+      if (next !== stage.quality) {
+        stage.quality = next;
+        stage.resize();
+      }
+      ticks = slow = 0;
+    }
+    const time = now - started;
+    if (replaying)
+      while (
+        replayIndex < replaying.actions.length &&
+        replaying.actions[replayIndex].time <= time
+      ) {
+        const a = replaying.actions[replayIndex++];
+        night.press(a.time, a.down);
+        audio.play(a.down ? "slam" : "knock", 0.65);
+      }
+    night.update(time);
+    const r = night.run;
+    audio.sync(r);
+    set("clock", hour());
+    set("saved", night.totalSaved + " SAVED");
+    const result = r.results.at(-1);
+    const feedback =
+      result && r.time - result.at < 1.25
+        ? {
+            safe: "Guest admitted",
+            repelled: "Held back",
+            lost: "Guest lost  ·  1 of 2",
+            killed: "",
+          }[result.outcome]
+        : night.index === 0 && time < 3
+          ? "Red eyes? Hold until impact."
+          : "";
+    if (tip.textContent !== feedback) tip.textContent = feedback;
+    bell.classList.toggle("down", night.down);
+    if (!replaying)
+      set("label", night.down ? "Release to open" : "Hold to close");
+    if (night.end === "dead") {
+      change("death");
+      death = now;
+    } else if (night.end) report();
+  }
+  if (state === "death") {
+    const attack = theme.attacks[night.run.failed!.a.attack];
+    if (now - death >= attack.duration) report();
+  }
+  stage.draw(
+    state === "play" || state === "death" ? night.run : idle,
+    now,
+    state === "death" ? now - death : -1,
+    reduced,
+  );
+  requestAnimationFrame(tick);
+}
+async function init() {
+  try {
+    mute(localStorage.getItem("quiet") === "true");
+  } catch {}
+  if (!canvas.getContext("webgl2"))
+    throw Error(
+      "The hotel needs WebGL 2. Enable hardware acceleration and try again.",
+    );
+  canvas.addEventListener("webglcontextlost", (e) => {
+    e.preventDefault();
+    fail(Error("The display was interrupted. Reload the hotel to continue."));
+  });
+  stage = new Stage(canvas, theme);
+  new ResizeObserver(() => stage.resize()).observe(game);
+  game.style.setProperty("--gold", theme.accent);
+  document.querySelector("h1")!.textContent = theme.title;
+  set("house", theme.name);
+  set("date", theme.date);
+  document.querySelector("img")!.src = assetUrl(theme.button);
+  await stage.load();
+  change("ready");
+  tip.innerHTML =
+    "Let the living in.<br>Hold the bell to <strong>bar the dead.</strong>";
+  set("label", "Begin shift");
+  set(
+    "foot",
+    locked != null ? "Challenge № " + locked : "Headphones recommended",
+  );
+  tick();
+}
+init().catch(fail);
