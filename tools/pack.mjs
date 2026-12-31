@@ -1,5 +1,5 @@
 import sharp from "sharp";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 // Clean light matte pixels if the exporter baked a preview grid into the grille.
 async function plate(name, width, matte = false) {
   const raw = await sharp("art/" + name + ".png")

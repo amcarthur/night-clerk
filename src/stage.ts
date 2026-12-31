@@ -1,5 +1,5 @@
 import * as T from "three";
-import { assetUrl, type Theme, type Actor, type Asset } from "./content";
+import { assetUrl, type Theme } from "./content";
 import { clamp, pose, random, type EncounterRun } from "./engine";
 const vertexShader = `varying vec2 vUv;
 void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
@@ -166,7 +166,7 @@ export class Stage {
             throw Error(key + ": missing GLB clip " + name);
         if (this.disposed) return;
         const copies = Math.max(
-          key === "emperor" ? 9 : 1,
+          key === t.swarm ? 9 : 1,
           ...t.encounters.map((e) => e.actors.length),
         );
         for (let i = 0; i < copies; i++) {
@@ -276,22 +276,14 @@ export class Stage {
       Math.cos(t * 0.13) * 0.12,
       0,
     );
-    const lamps = [
-      [-0.43, 0.24],
-      [0.43, 0.24],
-      [-0.19, 0.366],
-      [0.19, 0.366],
-      [0, 0.209],
-      [-0.83, 0.39],
-    ];
-    lamps.forEach(([x, y], i) => {
+    s.lights.forEach(([x, y, diameter], i) => {
       const g = this.plane(
         "lamp" + i,
         "@",
         x,
         y,
-        0.21,
-        0.22,
+        diameter,
+        diameter,
         1,
         (0.26 + 0.04 * Math.sin(4 * t + i)) * s.light,
         0xff9c45,
@@ -325,7 +317,7 @@ export class Stage {
       const x =
         (pos.x * run.flip + wave * 0.009) * depth +
         (!a.danger ? escape * escape * 0.46 * (pos.x < 0 ? -1 : 1) : 0);
-      const foot = 0.474 + 0.349 * depth;
+      const foot = 0.474 + (s.threshold - 0.397) * depth;
       const order = 3 + j * 1.7;
       const opacity = clamp(pos.elapsed * 3) * (1 - escape);
       this.plane(
@@ -411,10 +403,10 @@ export class Stage {
       death >= 0 &&
       run.failed &&
       s.attacks[run.failed.a.attack].mode === "swarm";
-    if (flutter || swarm || visible.length === 0) {
+    if (s.swarm && (flutter || swarm || visible.length === 0)) {
       const clock = swarm ? death : flutter ? now - flutter.at : t;
       for (let k = 0; k < (swarm ? 9 : flutter ? 5 : 1); k++) {
-        const rig = this.rigs.get("emperor" + k);
+        const rig = this.rigs.get(s.swarm + k);
         if (!rig) break;
         const phase = clock * (1.67 + k * 0.112) + k * 11;
         const size = swarm
@@ -452,9 +444,9 @@ export class Stage {
         "gate",
         s.barrier,
         0,
-        gate * 0.753 - 0.39,
+        gate * (s.threshold + 0.007) - (s.threshold + 0.034) / 2,
         0.77,
-        0.78,
+        s.threshold + 0.034,
         19,
         1,
         0xc8b3ad,
@@ -463,12 +455,32 @@ export class Stage {
       "counter",
       s.background,
       0,
-      0.873,
+      (1 + s.threshold) / 2,
       16 / 9,
-      0.254,
+      1 - s.threshold,
       20,
     );
-    counter.material.map!.repeat.y = 0.254;
+    counter.material.map!.repeat.y = 1 - s.threshold;
+    const phone = run.cues.find(
+      (c) => c.effect === "phone" && now - c.at < c.duration,
+    );
+    if (phone && !reduced && s.phone) {
+      const [x, y, w, h] = s.phone;
+      const phoneLayer = this.plane(
+        "receiver",
+        s.background,
+        x + 0.003 * Math.sin(94 * now),
+        y + 0.003 * Math.cos(71 * now),
+        w,
+        h,
+        21,
+      );
+      phoneLayer.material.map!.repeat.set((w * 9) / 16, h);
+      phoneLayer.material.map!.offset.set(
+        0.5 + ((x - w / 2) * 9) / 16,
+        1 - y - h / 2,
+      );
+    }
     if (death >= 0 && run.failed) {
       const a = s.attacks[run.failed.a.attack],
         v = clamp(death / a.duration);

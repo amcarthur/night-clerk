@@ -113,6 +113,16 @@ const turn = (a: Actor): Actor => ({
 });
 export const hotel: Theme = parse({
   name: "Hotel Vesper",
+  swarm: "emperor",
+  phone: [0.697, 0.669, 0.362, 0.117],
+  lights: [
+    [-0.43, 0.24, 0.21],
+    [0.43, 0.24, 0.21],
+    [-0.19, 0.366, 0.18],
+    [0.19, 0.366, 0.18],
+    [0, 0.209, 0.19],
+    [-0.83, 0.39, 0.31],
+  ],
   title: "Night Clerk",
   date: "October 31, 1978",
   background: "vesper.webp",

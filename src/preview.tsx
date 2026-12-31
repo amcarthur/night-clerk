@@ -9,6 +9,7 @@ type Props = {
   entry: Encounter;
   time: number;
   seed: number;
+  mirror?: number;
   actions: Action[];
   playing: boolean;
   muted: boolean;
@@ -24,7 +25,12 @@ export function Preview(props: Props) {
     theme.background,
     theme.barrier,
     theme.button,
-    Object.values(theme.assets).map((a) => [a.src, Object.keys(a.clips)]),
+    Object.entries(theme.assets).map(([k, a]) => [
+      k,
+      a.kind,
+      a.src,
+      Object.keys(a.clips),
+    ]),
     Object.values(theme.attacks).map((a) => a.image),
     Math.max(...theme.encounters.map((e) => e.actors.length)),
   ]);
@@ -64,7 +70,7 @@ export function Preview(props: Props) {
     if (!ready || !ref.current || !ref.current.textures.has("@")) return;
     const stage = ref.current;
     const rng = random(seed);
-    const flip = rng() > 0.5 ? 1 : -1;
+    const flip = props.mirror ?? (rng() > 0.5 ? 1 : -1);
     if (run.current.entry !== entry || run.current.flip !== flip)
       run.current = new EncounterRun(entry, entry.speed, flip);
     const r = run.current;
@@ -78,7 +84,19 @@ export function Preview(props: Props) {
     } catch (e) {
       setError(String(e).slice(0, 150));
     }
-  }, [theme, entry, seed, time, actions, ready, size, playing, sound, muted]);
+  }, [
+    theme,
+    entry,
+    seed,
+    props.mirror,
+    time,
+    actions,
+    ready,
+    size,
+    playing,
+    sound,
+    muted,
+  ]);
   return (
     <>
       <canvas aria-label="Director preview" ref={canvas} />

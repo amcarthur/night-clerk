@@ -16,7 +16,12 @@ export class Sound {
       return;
     }
     if (!window.AudioContext) return;
-    const c = (this.ctx = new AudioContext());
+    try {
+      this.ctx = new AudioContext();
+    } catch {
+      return;
+    }
+    const c = this.ctx;
     this.master = c.createGain();
     this.master.gain.value = this.muted ? 0 : this.theme.volume;
     this.master.connect(c.createDynamicsCompressor()).connect(c.destination);

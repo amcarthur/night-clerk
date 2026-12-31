@@ -389,7 +389,7 @@ export function ThemePanel({
   return (
     <>
       <Group name="Identity">
-        {(["name", "title", "date"] as const).map((k) => (
+        {(["name", "title", "date", "opening", "control"] as const).map((k) => (
           <Text
             key={k}
             label={k}
@@ -399,6 +399,13 @@ export function ThemePanel({
         ))}
       </Group>
       <Group name="Environment">
+        <Field
+          label="Desk edge"
+          min={0.45}
+          max={0.95}
+          value={t.threshold}
+          change={(threshold) => patch({ threshold })}
+        />
         {(["background", "barrier", "button"] as const).map((k) => (
           <Text
             key={k}

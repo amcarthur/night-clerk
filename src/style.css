@@ -504,3 +504,21 @@ h2 {
   box-shadow: 0 0 9px #ff983e;
   pointer-events: none;
 }
+@media (max-width: 480px) {
+  .actions {
+    gap: 0.35em;
+  }
+  .actions button {
+    padding: 9px 4px;
+  }
+}
+@supports (padding: max(0px)) {
+  #bell {
+    bottom: max(5.6%, calc(env(safe-area-inset-bottom) + 19px));
+  }
+  @media (max-height: 540px) {
+    #bell {
+      bottom: 2%;
+    }
+  }
+}

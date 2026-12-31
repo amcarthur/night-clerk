@@ -35,13 +35,11 @@ test("transport, curve, drag track, cues and duplication", async ({ page }) => {
   await expect(page.locator(".viewport")).toHaveClass(/vertical/);
 });
 test("validation, import, export and draft play", async ({ page }) => {
-  await page
-    .locator('input[accept=".json"]')
-    .setInputFiles({
-      name: "bad.json",
-      mimeType: "application/json",
-      buffer: Buffer.from("{}"),
-    });
+  await page.locator('input[accept=".json"]').setInputFiles({
+    name: "bad.json",
+    mimeType: "application/json",
+    buffer: Buffer.from("{}"),
+  });
   await expect(page.getByRole("alert")).toBeVisible();
   await page.getByRole("alert").click();
   await page.getByText("Theme", { exact: true }).click();
@@ -65,6 +63,24 @@ test("import sprite and preview it", async ({ page }) => {
   await page.getByText("Assets", { exact: true }).click();
   await page.locator('input[accept*="glb"]').setInputFiles("public/bell.webp");
   await expect(page.locator(".tiles")).toContainText("bell");
+  await page.getByText("Add to scene").click();
+  await expect(page.locator(".bar")).toHaveCount(2);
+  await expect(page.locator(".notice")).toHaveCount(0);
+});
+test("a rigged model with an embedded texture can be added without a rebuild", async ({
+  page,
+}) => {
+  await page.getByText("Assets", { exact: true }).click();
+  await page
+    .locator('input[accept*="glb"]')
+    .setInputFiles({
+      name: "winged.glb",
+      mimeType: "model/gltf-binary",
+      buffer: await (
+        await import("node:fs/promises")
+      ).readFile("public/emperor.glb"),
+    });
+  await expect(page.locator(".tiles")).toContainText("winged");
   await page.getByText("Add to scene").click();
   await expect(page.locator(".bar")).toHaveCount(2);
   await expect(page.locator(".notice")).toHaveCount(0);

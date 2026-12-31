@@ -16,6 +16,35 @@ const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const touch = matchMedia("(pointer:coarse)").matches;
 const query = new URLSearchParams(location.search);
 const locked = query.has("seed") ? Number(query.get("seed")) >>> 0 : undefined;
+const shared = query.get("watch");
+function decodeWatch(): Tape | undefined {
+  if (
+    locked === undefined ||
+    shared === null ||
+    shared.length > 2048 ||
+    query.has("draft")
+  )
+    return;
+  try {
+    const times: unknown = JSON.parse(shared);
+    if (
+      !Array.isArray(times) ||
+      times.length > 120 ||
+      times.some(
+        (v, i) =>
+          !Number.isFinite(v) ||
+          v < 0 ||
+          v > 86400 ||
+          (i > 0 && v <= times[i - 1]),
+      )
+    )
+      return;
+    return { seed: locked, actions: times.map((time) => ({ time })) };
+  } catch {
+    return;
+  }
+}
+const recording = decodeWatch();
 const rand = () => crypto.getRandomValues(new Uint32Array(1))[0];
 let stage: Stage,
   night: Night,
@@ -72,7 +101,7 @@ function start(tape?: Tape) {
         ? "Reopens automatically"
         : "Tap the bell or press Space",
   );
-  set("label", tape ? "End replay" : "Tap to close");
+  set("label", tape ? "End replay" : theme.control);
   tip.textContent = "";
 }
 function ring() {
@@ -82,7 +111,7 @@ function ring() {
 }
 function press() {
   if (state === "ready" || state === "end" || (state === "play" && replaying)) {
-    start();
+    start(state === "ready" ? recording : undefined);
     return;
   }
   if (state === "play" && night.tap(clock() - started)) ring();
@@ -146,16 +175,23 @@ el("full").onclick = () => {
       : game.requestFullscreen()
   ).catch(() => {});
 };
-el("share").onclick = async () => {
+async function copyLink(watch: boolean) {
   const url = new URL(location.href);
   url.search = "?seed=" + night.tape.seed;
+  if (watch)
+    url.searchParams.set(
+      "watch",
+      JSON.stringify(night.tape.actions.map((a) => a.time)),
+    );
   try {
     await navigator.clipboard.writeText(url.href);
-    set("share", "Link copied");
+    set(watch ? "copy" : "share", "Link copied");
   } catch {
     window.prompt("Challenge link", url.href);
   }
-};
+}
+el("share").onclick = () => copyLink(false);
+el("copy").onclick = () => copyLink(true);
 el("again").onclick = () => start(night.tape);
 function report() {
   change("end");
@@ -186,9 +222,25 @@ function report() {
     "stats",
     night.totalSaved + " saved   /   " + night.totalLost + " turned away",
   );
-  set("foot", "Shift № " + night.tape.seed);
-  set("label", "New shift");
+  if (fail) {
+    const tap = night.run.actions.at(-1);
+    const age = tap ? fail.at / night.run.speed - tap.time : Infinity;
+    set(
+      "foot",
+      age < 0.15
+        ? "Too late · Tap a little sooner"
+        : age < 2.8
+          ? "Too early · The gate reopened"
+          : "Shift № " + night.tape.seed,
+    );
+  } else set("foot", "Shift № " + night.tape.seed);
+  set("label", locked != null ? "Retry shift" : "New shift");
   set("share", "Copy challenge");
+  set("copy", "Copy replay");
+  if (query.has("draft")) {
+    el("copy").hidden = true;
+    el("share").hidden = true;
+  }
 }
 const hour = () =>
   String(Math.floor(night.index / 2) || 12).padStart(2, "0") +
@@ -246,7 +298,7 @@ function tick() {
             killed: "",
           }[result.outcome]
         : night.index === 0 && time < 3
-          ? "Red eyes? Tap when close."
+          ? theme.opening
           : "";
     if (tip.textContent !== feedback) tip.textContent = feedback;
     bell.classList.toggle("down", night.remaining > 0);
@@ -260,7 +312,7 @@ function tick() {
             : night.remaining > 0.5
               ? "Closing"
               : "Opening"
-          : "Tap to close",
+          : theme.control,
       );
     if (night.end === "dead") {
       change("death");
@@ -311,12 +363,22 @@ async function init() {
   document.querySelector("img")!.src = assetUrl(theme.button);
   await stage.load();
   change("ready");
-  tip.innerHTML =
-    "Let the living in.<br>Tap the bell to <strong>bar the dead.</strong>";
-  set("label", "Begin shift");
+  const emphasis = document.createElement("strong");
+  emphasis.textContent = theme.cover[2];
+  tip.replaceChildren(
+    theme.cover[0],
+    document.createElement("br"),
+    theme.cover[1],
+    emphasis,
+  );
+  set("label", recording ? "Watch replay" : "Begin shift");
   set(
     "foot",
-    locked != null ? "Challenge № " + locked : "Headphones recommended",
+    recording
+      ? "Recorded shift № " + locked
+      : locked != null
+        ? "Challenge № " + locked
+        : "Headphones recommended",
   );
   tick();
 }

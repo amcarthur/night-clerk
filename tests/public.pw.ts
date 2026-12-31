@@ -118,3 +118,31 @@ test("unprotected attack, death, restart", async ({ page }) => {
   await page.locator("#bell").click();
   await expect(page.locator("#game")).toHaveAttribute("data-state", "play");
 });
+test("replay links wait for a gesture, play taps and can be exited", async ({
+  page,
+}) => {
+  await page.goto("./?seed=82&watch=%5B0.25%5D");
+  await expect(page.locator("#label")).toHaveText("Watch replay");
+  await page.keyboard.press("Space");
+  await expect(page.locator("#bell")).toHaveClass(/down/);
+  await expect(page.locator("#label")).toHaveText("End replay");
+  await page.keyboard.press("Space");
+  await expect(page.locator("#label")).toHaveText("Tap to close");
+});
+test("a broken or missing audio device does not block play", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "AudioContext", {
+      value: class {
+        constructor() {
+          throw Error("Device unavailable");
+        }
+      },
+    });
+  });
+  await ready(page);
+  await page.keyboard.press("Space");
+  await page.keyboard.press("Space");
+  await expect(page.locator("#label")).toHaveText("Gate shut");
+});

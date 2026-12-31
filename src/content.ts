@@ -118,6 +118,18 @@ export const themeSchema = z
     tint: z.string().regex(/^#[a-f\d]{6}$/i),
     accent: z.string().regex(/^#[a-f\d]{6}$/i),
     volume: ratio,
+    phone: z.tuple([z.number(), z.number(), ratio, ratio]).optional(),
+    lights: z
+      .array(z.tuple([z.number(), z.number(), ratio]))
+      .max(32)
+      .default([]),
+    threshold: z.number().min(0.45).max(0.95).default(0.746),
+    swarm: id.optional(),
+    cover: z
+      .tuple([z.string().max(64), z.string().max(48), z.string().max(48)])
+      .default(["Let the living in.", "Tap the bell to ", "bar the dead."]),
+    opening: z.string().max(54).default("Red eyes? Tap when close."),
+    control: z.string().max(24).default("Tap to close"),
     sounds: z.partialRecord(z.enum(effects), path),
     assets: z.record(id, assetSchema),
     attacks: z.record(id, attack),
@@ -127,6 +139,8 @@ export const themeSchema = z
     const bad = (message: string) => c.addIssue({ code: "custom", message });
     if (!t.encounters.some((e) => !e.min && e.weight))
       bad("No opening encounter");
+    if (t.swarm && t.assets[t.swarm]?.kind !== "glb")
+      bad("Swarm needs a rigged model");
     if (!Object.keys(t.assets).length) bad("Missing cast");
     for (const [n, a] of Object.entries(t.assets))
       for (const clip of Object.values(a.clips))

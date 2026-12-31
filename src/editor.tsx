@@ -110,6 +110,10 @@ function App() {
   const e = theme.encounters[index] ?? theme.encounters[0],
     a = e.actors[actor] ?? e.actors[0],
     active = theme.assets[asset] ?? theme.assets[a.asset];
+  const scheduleList = useMemo(() => schedule(theme, seed), [theme, seed]);
+  const slotPlan = scheduleList.find((p) => p.e === e);
+  const pace = slotPlan?.speed ?? e.speed;
+  const preview = useMemo(() => ({ ...e, speed: pace }), [e, pace]);
   const trackEnd = Math.max(
     length(e),
     ...e.events.map((c) => c.at + c.duration),
@@ -118,7 +122,7 @@ function App() {
     trackEnd +
     Math.max(
       ...e.actors.map((a) =>
-        a.danger ? theme.attacks[a.attack].duration * e.speed : 0.6,
+        a.danger ? theme.attacks[a.attack].duration * pace : 0.6,
       ),
     ) +
     0.15;
@@ -141,12 +145,12 @@ function App() {
     const step = (ms: number) => {
       const dt = ms - last;
       last = ms;
-      scrub((t) => Math.min(total, t + dt * 0.001 * speed * e.speed));
+      scrub((t) => Math.min(total, t + dt * 0.001 * speed * pace));
       job = requestAnimationFrame(step);
     };
     job = requestAnimationFrame(step);
     return () => cancelAnimationFrame(job);
-  }, [running, speed, e.speed, total]);
+  }, [running, speed, pace, total]);
   useEffect(() => {
     if (time >= total) {
       play(false);
@@ -169,9 +173,9 @@ function App() {
   }
   function ring() {
     if (!muted) sound.unlock();
-    const before = actions.filter((x) => x.time <= time / e.speed);
-    if (time / e.speed - (before.at(-1)?.time ?? -Infinity) < cycle) return;
-    record([...before, { time: time / e.speed }]);
+    const before = actions.filter((x) => x.time <= time / pace);
+    if (time / pace - (before.at(-1)?.time ?? -Infinity) < cycle) return;
+    record([...before, { time: time / pace }]);
     sound.play("slam");
   }
   function select(i: number, ev = false) {
@@ -284,7 +288,7 @@ function App() {
       if (Object.hasOwn(theme.assets, id))
         throw Error("Asset name in use. Rename the file first.");
       const data = sprite(id);
-      data.src = src;
+      data.src = src.replace(/^data:;/, "data:application/octet-stream;");
       if (/\.glb$/i.test(f.name)) {
         const { GLTFLoader } =
           await import("three/addons/loaders/GLTFLoader.js");
@@ -301,7 +305,7 @@ function App() {
         const img = new Image();
         img.src = src;
         await img.decode();
-        if (img.width <= img.height) {
+        if (img.width <= img.height * 1.12) {
           data.columns = 1;
           data.clips = { still: { frames: [0], fps: 1 } };
         }
@@ -340,11 +344,10 @@ function App() {
     }
   };
   const names = Object.keys(theme.assets);
-  const scheduleList = useMemo(() => schedule(theme, seed), [theme, seed]);
 
   const tapWindow = Math.max(
     0,
-    Math.min((a.duration * (1 - a.reveal)) / e.speed, latch + raise * 0.15) -
+    Math.min((a.duration * (1 - a.reveal)) / pace, latch + raise * 0.15) -
       shut * 0.85,
   );
   return (
@@ -608,6 +611,15 @@ function App() {
       <div className="center">
         <div className="strip">
           <strong>{e.name}</strong>
+          <code
+            title={
+              slotPlan
+                ? "Scheduled pace with difficulty applied"
+                : "Base encounter speed"
+            }
+          >
+            {pace.toFixed(2)}×
+          </code>
           <span className="grow" />
           <span>Seed</span>
           <input
@@ -641,7 +653,8 @@ function App() {
             <Preview
               {...{
                 theme,
-                entry: e,
+                entry: preview,
+                mirror: slotPlan?.flip,
                 time,
                 seed,
                 actions,
@@ -704,7 +717,7 @@ function App() {
           <span className="grow" />
           <Button size="sm" variant="secondary" onClick={ring}>
             <Bell />
-            {gate(actions, time / e.speed) > 0.85 ? "Closed" : "Tap gate"}
+            {gate(actions, time / pace) > 0.85 ? "Closed" : "Tap gate"}
           </Button>
         </div>
         <input
@@ -718,7 +731,16 @@ function App() {
           onChange={(ev) => seek(+ev.target.value)}
         />
         <Timeline
-          {...{ entry: e, total, time, actor, actions, seek, select, move }}
+          {...{
+            entry: preview,
+            total,
+            time,
+            actor,
+            actions,
+            seek,
+            select,
+            move,
+          }}
         />
         <div className="legend">
           <i className="green" />
