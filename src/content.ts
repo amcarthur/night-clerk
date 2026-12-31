@@ -61,6 +61,7 @@ const actor = z
       });
   });
 export const effects = [
+  "moths",
   "flicker",
   "blackout",
   "phone",

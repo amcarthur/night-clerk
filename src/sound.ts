@@ -1,3 +1,4 @@
+import { pose, clamp } from "./engine";
 import { assetUrl, type Effect, type Theme } from "./content";
 import type { EncounterRun } from "./engine";
 export class Sound {
@@ -56,7 +57,7 @@ export class Sound {
     const c = this.ctx;
     if (!c || this.muted || c.state === "closed") return;
     const out = c.createStereoPanner();
-    out.pan.value = pan;
+    out.pan.value = clamp(pan, -1, 1);
     out.connect(this.master!);
     const sample = this.samples.get(name);
     if (sample) {
@@ -173,16 +174,19 @@ export class Sound {
       if (c.at > from) this.play(c.effect, c.level, c.pan * r.flip);
     for (const a of r.entry.actors) {
       const now = r.time - a.start,
-        freq = a.rate * 2.2;
+        position = pose(a, r.time),
+        freq = this.theme.assets[position.key].clips[position.clip].fps / 2;
       if (
         now > 0 &&
         now < a.duration &&
-        Math.floor(now * freq) > Math.floor((from - a.start) * freq)
+        position.clip !== "still" &&
+        Math.floor(position.phase * freq) !==
+          Math.floor(pose(a, from).phase * freq)
       )
         this.play(
           "step",
           0.13 + 0.58 * (now / a.duration) ** 2,
-          a.path[0].x * 2 * r.flip,
+          position.x * 2 * r.flip,
         );
     }
     for (const res of r.results)

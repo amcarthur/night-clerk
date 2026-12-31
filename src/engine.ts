@@ -55,7 +55,8 @@ export function pose(a: Actor, time: number) {
     x: s.x + (end.x - s.x) * v,
     clip: u === 1 ? end.clip : s.clip,
     reveal,
-    phase: elapsed * a.rate,
+    // Use travelled distance for planted walk frames. Idle beats leave feet still.
+    phase: a.rate * (s.clip === "walk" ? progress * a.duration : elapsed),
   };
 }
 export function gate(actions: Action[], at: number) {

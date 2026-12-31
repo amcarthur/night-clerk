@@ -59,6 +59,58 @@ export const visit = (
   events: Cue[] = [],
   weight = 5,
 ): Encounter => ({ name, min, actors, events, weight, speed: 1 });
+const guest = (id: string, duration = 5, x = 0, start = 0) =>
+  arrival(id, false, duration, x, start);
+const shade = (
+  id: string,
+  duration = 5,
+  x = 0,
+  start = 0,
+  reveal = 0.49,
+  mask?: string,
+): Actor => ({
+  ...arrival(id, true, duration, x, start),
+  reveal,
+  mask,
+  attack: (
+    {
+      porter: "grin",
+      long: "button",
+      veilwalk: "veil",
+      lamp: "light",
+      nestwalk: "nest",
+    } as Record<string, string>
+  )[id],
+});
+const linger = (a: Actor, retreat = false): Actor => ({
+  ...a,
+  path: [
+    { ...a.path[0], ease: 0.9 },
+    {
+      at: 0.4,
+      x: a.path[0].x,
+      progress: 0.65,
+      clip: retreat ? "stutter" : "still",
+      ease: 1,
+    },
+    {
+      at: 0.66,
+      x: a.path[0].x,
+      progress: retreat ? 0.38 : 0.65,
+      clip: a.danger ? "rush" : "walk",
+      ease: retreat ? 1.13 : 0.86,
+    },
+    a.path[1],
+  ],
+});
+const turn = (a: Actor): Actor => ({
+  ...a,
+  path: [
+    { ...a.path[0], x: -0.43 },
+    { at: 0.47, x: 0.23, progress: 0.53, clip: "walk", ease: 0.8 },
+    a.path[1],
+  ],
+});
 export const hotel: Theme = parse({
   name: "Hotel Vesper",
   title: "Night Clerk",
@@ -75,9 +127,54 @@ export const hotel: Theme = parse({
   grain: 0.19,
   assets: {
     otis: sprite("otis"),
+    ada: sprite("ada", 0.93),
+    iris: sprite("iris", 0.93),
+    june: sprite("june", 0.97),
+    finn: sprite("finn", 1.02),
+    veilwalk: sprite("veilwalk", 1.05, [0.166, 0.022]),
+    nestwalk: sprite("nestwalk", 1.08, [0.127, 0.024]),
+    long: sprite("long", 1.14, [0.06, 0.019]),
+    lamp: sprite("lamp", 1.07, [0.156, 0.018]),
+    emperor: {
+      src: "emperor.glb",
+      kind: "glb",
+      height: 0.27,
+      eyes: [0.5, 0.02],
+      columns: 1,
+      rows: 1,
+      clips: { flight: { frames: [0], fps: 24 } },
+    },
     porter: sprite("porter", 1.08, [0.127, 0.026]),
   },
   attacks: {
+    nest: {
+      image: "nest.webp",
+      mode: "swarm",
+      duration: 2.1,
+      cue: "hiss",
+      line: "By morning the moths had eaten through the ledger.",
+    },
+    veil: {
+      image: "veil.webp",
+      mode: "blink",
+      duration: 2.35,
+      cue: "strike",
+      line: "She had been waiting for someone to lift the veil.",
+    },
+    button: {
+      image: "endlong.webp",
+      mode: "lunge",
+      duration: 1.75,
+      cue: "hiss",
+      line: "He found two more buttons for his coat.",
+    },
+    light: {
+      image: "endlamp.webp",
+      mode: "blink",
+      duration: 1.91,
+      cue: "hiss",
+      line: "Another light came on in the east wing.",
+    },
     grin: {
       image: "grin.webp",
       mode: "lunge",
@@ -93,7 +190,172 @@ export const hotel: Theme = parse({
       [arrival("porter", true, 6)],
       [cue(1, "knock", 0.5, -0.6), cue(3, "flicker")],
     ),
-    visit("Jazz Club", 0, [arrival("otis", false, 5)]),
+    visit("Jazz Club", 0, [guest("otis")], [cue(2, "clock")]),
+    visit(
+      "Early Check In",
+      0,
+      [guest("ada", 5.2)],
+      [cue(1, "phone", 0.6, 0.8)],
+    ),
+    visit(
+      "Nice Night",
+      0,
+      [shade("veilwalk", 5.6, 0, 0, 0.42)],
+      [cue(2.35, "cold", 2)],
+    ),
+    visit(
+      "Clean Towels",
+      0,
+      [guest("iris", 5.5)],
+      [cue(1.1, "knock", 0.3, -0.6)],
+    ),
+    visit(
+      "The Long Way",
+      1,
+      [turn(shade("long", 5.55))],
+      [cue(1.4, "warp", 2.3)],
+    ),
+    visit(
+      "The Couple",
+      1,
+      [guest("ada", 5, -0.14), guest("finn", 5.2, 0.14, 0.42)],
+      [cue(1, "phone")],
+    ),
+    visit(
+      "Flight 77",
+      1,
+      [linger(guest("june", 5.8))],
+      [cue(2.4, "blackout", 0.8)],
+    ),
+    visit(
+      "Honeymoon",
+      1,
+      [shade("veilwalk", 5.6, 0, 0, 0.69, "ada")],
+      [cue(3.65, "blackout", 0.52), cue(3.88, "breath")],
+    ),
+    visit(
+      "Coat Check",
+      2,
+      [linger(shade("nestwalk", 5.8), true)],
+      [cue(0.2, "moths", 5), cue(3.2, "hiss", 1, 0.4, 0.35)],
+    ),
+    visit(
+      "Rose Suite",
+      2,
+      [guest("june", 4.5, 0.14), shade("veilwalk", 4.9, -0.12, 0.7)],
+      [cue(2, "flicker"), cue(4.9, "knock", 0.3, 0, 0.7, "open")],
+    ),
+    visit(
+      "False Alarm",
+      2,
+      [linger(guest("finn", 5.9), true)],
+      [cue(3.5, "flicker"), cue(4.2, "breath", 0.45, -0.7, 0.65, "closed")],
+    ),
+    visit(
+      "Lamp Service",
+      2,
+      [shade("lamp", 4.9)],
+      [cue(1.9, "blackout", 1.8), cue(4, "flash")],
+      1,
+    ),
+    visit(
+      "Flight Delay",
+      3,
+      [
+        shade("long", 5, 0.14, 0, 0.68, "otis"),
+        guest("june", 5.3, -0.14, 0.45),
+      ],
+      [cue(3.2, "warp", 1.45)],
+    ),
+    visit(
+      "All Night Long",
+      3,
+      [
+        guest("otis", 3.8, 0.13),
+        shade("porter", 4.6, -0.12),
+        guest("ada", 4.9, 0.14, 0.6),
+      ],
+      [cue(0.75, "phone")],
+    ),
+    visit(
+      "Sweethearts",
+      3,
+      [guest("finn", 4.3, -0.14), shade("lamp", 4.3, 0.14, 0.92, 0.71, "finn")],
+      [cue(3.85, "flicker", 0.34)],
+    ),
+    visit(
+      "Bed Bugs",
+      3,
+      [turn(shade("nestwalk", 4.5, 0, 0.6, 0.69, "iris"))],
+      [cue(0.4, "moths", 5), cue(3.55, "hiss", 0.25, -0.6, 0.32)],
+    ),
+    visit(
+      "The Elevator Is Out",
+      3,
+      [
+        guest("iris", 4.2, -0.145),
+        guest("otis", 4.7, 0.145),
+        guest("june", 5.2, 0, 0.72),
+      ],
+      [cue(1.9, "blackout", 0.9)],
+    ),
+    visit(
+      "Room Thirteen",
+      4,
+      [linger(shade("long", 5.5, 0, 0, 0.77, "june"), true)],
+      [cue(3.75, "blackout", 0.71), cue(4.32, "knock")],
+      8,
+    ),
+    visit(
+      "Double Shift",
+      4,
+      [
+        shade("porter", 3.65, 0.145),
+        guest("iris", 4.33, -0.145),
+        shade("veilwalk", 4.7, 0.12, 0.4, 0.7, "ada"),
+      ],
+      [cue(2.6, "warp", 1.1)],
+      8,
+    ),
+    visit(
+      "Borrowed Light",
+      4,
+      [guest("ada", 4.1, 0.13), shade("lamp", 4.17, -0.14, 0.68, 0.79, "iris")],
+      [cue(3.7, "flicker", 0.4)],
+    ),
+    visit(
+      "The Ballroom Fire",
+      4,
+      [
+        shade("nestwalk", 3.95, -0.14),
+        shade("long", 4.66, 0.14),
+        guest("finn", 4.7, -0.14, 0.72),
+      ],
+      [cue(1.1, "moths", 3), cue(3.15, "flash")],
+      4,
+    ),
+    visit(
+      "Morning Call",
+      5,
+      [
+        guest("iris", 3.66, -0.14),
+        shade("porter", 4.3, 0.14, 0, 0.79, "otis"),
+        guest("ada", 4.45, -0.14, 0.56),
+      ],
+      [cue(2.9, "phone", 0.5, 0.8)],
+      15,
+    ),
+    visit(
+      "Till Death",
+      5,
+      [
+        shade("veilwalk", 4, -0.14, 0, 0.73, "june"),
+        guest("otis", 4.7, 0.14),
+        shade("nestwalk", 4.8, -0.14, 0.6, 0.76, "iris"),
+      ],
+      [cue(1.33, "cold", 2), cue(3, "breath"), cue(4.5, "moths", 1)],
+      16,
+    ),
     visit("Last Call", 1, [
       arrival("otis", false, 4, -0.11),
       arrival("porter", true, 4.5, 0.11, 0.75),

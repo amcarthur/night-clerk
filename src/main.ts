@@ -176,7 +176,7 @@ function report() {
     fail = night.run.failed;
   set(
     "kicker",
-    success ? "06:00 AM  ·  Hotel Vesper" : hour() + "  ·  Shift ended",
+    success ? "06:00 AM  ·  " + theme.name : hour() + "  ·  Shift ended",
   );
   document.querySelector("h2")!.textContent = success
     ? night.totalLost
@@ -207,6 +207,7 @@ const hour = () =>
   (night.index % 2 ? "30" : "00") +
   " AM";
 function tick() {
+  if (state === "error") return;
   if (hidden) {
     requestAnimationFrame(tick);
     return;
@@ -274,7 +275,7 @@ function tick() {
   }
   stage.draw(
     state === "play" || state === "death" ? night.run : idle,
-    now,
+    state === "play" ? night.time : now,
     state === "death" ? now - death : -1,
     reduced,
   );

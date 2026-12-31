@@ -24,10 +24,30 @@ for (const [key, w] of Object.entries({
   grin: 480,
   veil: 480,
   nest: 480,
+  endlong: 480,
+  endlamp: 480,
 }))
   if (existsSync("art/" + key + ".png")) await plate(key, w, key === "grille");
+if (existsSync("art/moth.png"))
+  await sharp("art/moth.png")
+    .resize(192)
+    .png({ palette: true })
+    .toFile("art/wing.png");
 const sheets = process.argv.slice(2);
-for (const name of sheets.length ? sheets : ["porter"]) {
+for (const name of sheets.length
+  ? sheets
+  : [
+      "porter",
+      "june",
+      "ada",
+      "iris",
+      "otis",
+      "finn",
+      "long",
+      "lamp",
+      "nestwalk",
+      "veilwalk",
+    ].filter((n) => existsSync("art/" + n + ".png"))) {
   const {
     data,
     info: { width: w, height: h },

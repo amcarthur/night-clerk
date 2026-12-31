@@ -164,9 +164,21 @@ export class Stage {
         for (const name of Object.keys(a.clips))
           if (!gltf.animations.some((c) => c.name === name))
             throw Error(key + ": missing GLB clip " + name);
-        const copies = Math.max(1, ...t.encounters.map((e) => e.actors.length));
+        if (this.disposed) return;
+        const copies = Math.max(
+          key === "emperor" ? 9 : 1,
+          ...t.encounters.map((e) => e.actors.length),
+        );
         for (let i = 0; i < copies; i++) {
           const obj = clone(gltf.scene);
+          obj.traverse((part) => {
+            if (part instanceof T.Mesh) {
+              part.renderOrder = 17;
+              part.material.transparent = true;
+              part.material.depthWrite = false;
+              part.material.side = T.DoubleSide;
+            }
+          });
           const box = new T.Box3().setFromObject(obj),
             pivot = box.getCenter(new T.Vector3());
           obj.position.sub(new T.Vector3(pivot.x, box.min.y, pivot.z));
@@ -369,7 +381,7 @@ export class Stage {
           const eye = this.plane(
             "eye" + i + dir,
             "@",
-            x + h * spread * dir,
+            x + h * spread * dir * clamp(this.span / this.aspect, 1, 1.35),
             foot - h * (1 - y),
             Math.max(h * 0.1, 0.022),
             Math.max(h * 0.065, 0.018),
@@ -392,6 +404,48 @@ export class Stage {
         }
       }
     });
+    const flutter = run.cues.find(
+      (c) => c.effect === "moths" && now - c.at <= c.duration,
+    );
+    const swarm =
+      death >= 0 &&
+      run.failed &&
+      s.attacks[run.failed.a.attack].mode === "swarm";
+    if (flutter || swarm || visible.length === 0) {
+      const clock = swarm ? death : flutter ? now - flutter.at : t;
+      for (let k = 0; k < (swarm ? 9 : flutter ? 5 : 1); k++) {
+        const rig = this.rigs.get("emperor" + k);
+        if (!rig) break;
+        const phase = clock * (1.67 + k * 0.112) + k * 11;
+        const size = swarm
+          ? 0.04 + clock * 0.13
+          : flutter
+            ? 0.027 + k * 0.003
+            : 0.021;
+        const m = rig.model;
+        m.visible = true;
+        m.position.set(
+          swarm
+            ? 0.43 * Math.cos(phase)
+            : flutter
+              ? 0.32 * Math.sin(phase) * run.flip
+              : Math.sin(t * 0.9) * 0.22,
+          swarm
+            ? 0.32 * Math.sin(phase * 2)
+            : flutter
+              ? 0.13 + 0.14 * Math.cos(phase * 2)
+              : 0.119 + 0.056 * Math.cos(t * 2) + Math.sin(5 * t) * 0.016,
+          swarm ? 3.1 : 1.7,
+        );
+        m.scale.setScalar(size / rig.size);
+        m.rotation.z = 0.5 * Math.cos(phase * 2);
+        m.traverse((o) => {
+          if (o instanceof T.Mesh) o.renderOrder = swarm ? 26 : 17;
+        });
+        rig.mixer.clipAction(rig.clips[0]).play();
+        rig.mixer.setTime(phase * 1.45);
+      }
+    }
     const gate = run.barrier;
     if (gate > 0)
       this.plane(
