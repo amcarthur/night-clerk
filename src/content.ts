@@ -42,6 +42,8 @@ const actor = z
   .object({
     asset: id,
     mask: id.optional(),
+    origin: z.enum(["hall", "left", "right", "ceiling"]).optional(),
+    returnGuest: z.boolean().optional(),
     danger: z.boolean(),
     start: z.number().min(0).max(60),
     duration: z.number().min(0.6).max(60),
@@ -80,6 +82,21 @@ export const effects = [
   "strike",
   "hiss",
   "clock",
+  "crash",
+  "batter",
+  "pound",
+  "scrape",
+  "wings",
+  "release",
+  "motor",
+  "heel",
+  "hinge",
+  "shriek",
+  "bellow",
+  "static",
+  "water",
+  "pipes",
+  "jazz",
 ] as const;
 const event = z.object({
   at: z.number().min(0).max(120),
@@ -110,6 +127,28 @@ export const themeSchema = z
     title: z.string().min(1).max(28),
     date: z.string().max(40),
     background: path,
+    cabin: path.optional(),
+    route: z.array(z.number().int().min(0).max(24)).length(25).optional(),
+    landings: z
+      .array(
+        z.object({
+          name: id,
+          image: path,
+          zone: z.number().int().min(0).max(24).default(0),
+          ambience: z.enum(effects).optional(),
+        }),
+      )
+      .max(80)
+      .default([]),
+    bank: z
+      .object({
+        file: path,
+        clips: z.partialRecord(
+          z.enum(effects),
+          z.array(z.number().nonnegative()).length(2),
+        ),
+      })
+      .optional(),
     barrier: path,
     button: path,
     ambient: path,
@@ -139,6 +178,14 @@ export const themeSchema = z
     const bad = (message: string) => c.addIssue({ code: "custom", message });
     if (!t.encounters.some((e) => !e.min && e.weight))
       bad("No opening encounter");
+    if (t.route)
+      for (const zone of new Set(t.route)) {
+        if (
+          t.route.filter((z) => z === zone).length >
+          t.landings.filter((l) => l.zone === zone).length
+        )
+          bad("Missing landing in zone " + zone);
+      }
     if (t.swarm && t.assets[t.swarm]?.kind !== "glb")
       bad("Swarm needs a rigged model");
     if (!Object.keys(t.assets).length) bad("Missing cast");

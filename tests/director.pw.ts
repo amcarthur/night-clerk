@@ -10,7 +10,7 @@ test("transport, curve, drag track, cues and duplication", async ({ page }) => {
   await expect(page.locator(".strip strong")).toContainText("copy");
   await by("Cast").click();
   await by("Point").click();
-  await expect(page.locator(".chip")).toHaveCount(3);
+  await expect(page.locator(".chip")).toHaveCount(4);
   await page.getByLabel("Ease power", { exact: true }).fill("2");
   await expect(page.getByLabel("Ease power", { exact: true })).toHaveValue("2");
   const bar = await page.locator(".bar").first().boundingBox();
@@ -81,5 +81,17 @@ test("a rigged model with an embedded texture can be added without a rebuild", a
   await expect(page.locator(".tiles")).toContainText("winged");
   await page.getByText("Add to scene").click();
   await expect(page.locator(".bar")).toHaveCount(2);
+  await expect(page.locator(".notice")).toHaveCount(0);
+});
+test("direct a side entrance on a different landing", async ({ page }) => {
+  await page.getByRole("button", { name: "Cast", exact: true }).click();
+  await page.getByLabel("Entrance", { exact: true }).selectOption("left");
+  await page.getByRole("button", { name: "Scene", exact: true }).click();
+  await page
+    .getByLabel("Preview landing")
+    .selectOption({ label: "Grand Lobby" });
+  await expect(page.getByLabel("Room name", { exact: true })).toHaveValue(
+    "Grand Lobby",
+  );
   await expect(page.locator(".notice")).toHaveCount(0);
 });

@@ -25,6 +25,7 @@ for (const [key, w] of Object.entries({
   veil: 480,
   nest: 480,
   endlong: 480,
+  crawlend: 480,
   endlamp: 480,
 }))
   if (existsSync("art/" + key + ".png")) await plate(key, w, key === "grille");
@@ -38,6 +39,9 @@ for (const name of sheets.length
   ? sheets
   : [
       "porter",
+      "porterrun",
+      "finnrun",
+      "climber",
       "june",
       "ada",
       "iris",

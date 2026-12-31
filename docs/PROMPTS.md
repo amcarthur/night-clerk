@@ -81,3 +81,6 @@ Use this enemy sprite for identity only, draw new terrifying jump scare full ble
 ## endlong
 
 Use this enemy sprite for identity only, draw new terrifying jump scare full bleed wide 16:9 closeup of the A terrifying very tall impossibly thin adult head waiter in torn black tails suit with a white bowtie, grotesquely elongated arms and fingers down to his ankles, pale bald head tilted sideways, ivory face with black button eyes, extremely long neck and huge too-wide grin. Horrible grinning face taking up entire center, tilted at angle, sewing buttons for eyes, long fingers coming at camera. Center the face so it also works cropped vertically, deep black shadows on sides, amber underlighting. Same 90s 16-bit point and click hand-pixeled game art. Stylized chunky clusters, fine dithering. No text.
+
+See [The Night Porter art and sound log](PORTER-ART.md) for the lift, visitors and landings.
+

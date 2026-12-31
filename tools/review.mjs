@@ -4,12 +4,12 @@ import fs from "node:fs";
 fs.mkdirSync("captures", { recursive: true });
 const b = await chromium.launch({ args: ["--enable-unsafe-swiftshader"] });
 try {
-  const p = await b.newPage({ viewport: { width: 440, height: 540 } });
+  const p = await b.newPage({ viewport: { width: 390, height: 760 } });
   p.on("pageerror", console.error);
   p.on("console", (m) => {
     if (m.type() === "error") console.error(m.text());
   });
-  await p.goto("http://127.0.0.1:5187/");
+  await p.goto("http://localhost:5187/");
   await p.waitForSelector("[data-state=ready]", { timeout: 6500 });
   await p.evaluate(async () => {
     const { hotel } = await import("/src/hotel.ts"),
@@ -21,40 +21,31 @@ try {
     document.body.append(c);
     const s = new Stage(c, hotel);
     await s.load();
-    window.draw = ([name, at, down, death]) => {
+    window.draw = ([name, at,room, down, death]) => {
       const run = new EncounterRun(
-        hotel.encounters.find((e) => e.name === name),
+        hotel.encounters.find((e) => e.name === name),1,1,0,room,
       );
-      if (down) run.tap(at - 0.4);
+      if (down) run.tap(at - 0.22);
       run.seek(at);
       s.draw(run, at, death);
     };
   });
-  const checks = [
-    ["All Night Long", 3.6],
-    ["Sweethearts", 4.1],
-    ["False Alarm", 5.5],
-    ["The Long Way", 5.25],
-    ["Lamp Service", 4.8, true],
-    ["Honeymoon", 5.45],
-    ["Coat Check", 4.94],
-    ["Clean Towels", 5.45],
-    ["Room Service", 6, false, 0.35],
-    ["Honeymoon", 6, false, 0.65],
-    ["Lamp Service", 5, false, 0.52],
-    ["Coat Check", 6, false, 0.65],
+  const checks=[
+   ...[4.51,4.72,4.94,5.06,5.22,5.46].map(t=>["Ground - Blind Spot",t,23,t===5.46]),
+   ...[4.45,4.65,4.81,4.97,5.18,5.43].map(t=>["Ground - Late Arrival",t,17,t===5.43]),
+   ["Penthouse - False Alarm",5.48,0],["Staff - Impostor",4.72,9],["Suites - Return",5.41,3],["Service - Last Dance",4.72,13],["Ground - Ceiling Guest",5.75,4,false,.28],["Guests - Impostor",6.2,15,false,.33]
   ];
   const items = [];
   for (const [i, item] of checks.entries()) {
     await p.evaluate((x) => window.draw(x), item);
     const input = await sharp(await p.screenshot())
-      .resize(248)
+      .resize(173)
       .png()
       .toBuffer();
-    items.push({ input, left: (i % 4) * 248, top: Math.floor(i / 4) * 305 });
+    items.push({ input, left: (i%6)*173, top: Math.floor(i/6)*338 });
   }
   await sharp({
-    create: { width: 992, height: 916, channels: 3, background: "black" },
+    create: { width:1038,height:1014, channels: 3, background: "black" },
   })
     .composite(items)
     .png()

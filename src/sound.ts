@@ -31,6 +31,7 @@ export class Sound {
     for (const [name, file] of Object.entries({
       ...this.theme.sounds,
       ambient: this.theme.ambient,
+      ...(this.theme.bank ? { bank: this.theme.bank.file } : {}),
     })) {
       fetch(assetUrl(file))
         .then((r) => r.arrayBuffer())
@@ -38,6 +39,8 @@ export class Sound {
         .then((b) => {
           if (c.state === "closed") return;
           this.samples.set(name, b);
+          if (name === "bank" && this.last && this.last.time < 2)
+            this.landing(this.last);
           if (name === "ambient") {
             const src = c.createBufferSource();
             src.buffer = b;
@@ -58,20 +61,36 @@ export class Sound {
         0.018,
       );
   }
-  play(name: Effect, level = 1, pan = 0) {
+  landing(r: EncounterRun) {
+    const tone = this.theme.landings[r.room]?.ambience;
+    if (tone) this.play(tone, 0.53, 0, 1, r.end / r.speed);
+  }
+  play(name: Effect, level = 1, pan = 0, rate = 1, duration = 0) {
     const c = this.ctx;
     if (!c || this.muted || c.state === "closed") return;
     const out = c.createStereoPanner();
     out.pan.value = clamp(pan, -1, 1);
     out.connect(this.master!);
-    const sample = this.samples.get(name);
+    const slice = this.theme.bank?.clips[name];
+    const sample =
+      this.samples.get(name) ?? (slice ? this.samples.get("bank") : undefined);
     if (sample) {
       const src = c.createBufferSource(),
         g = c.createGain();
       g.gain.value = level;
       src.buffer = sample;
       src.connect(g).connect(out);
-      src.start();
+      src.playbackRate.value = rate;
+      if (slice && sample === this.samples.get("bank")) {
+        const len = Math.min(slice[1], duration || Infinity);
+        if (duration)
+          g.gain.setTargetAtTime(
+            0,
+            c.currentTime + Math.max(0, len - 0.72),
+            0.16,
+          );
+        src.start(0, slice[0], len);
+      } else src.start();
       return;
     }
     function envelope(dur: number, vol: number, delay: number, rise = 0.005) {
@@ -171,12 +190,27 @@ export class Sound {
   }
   sync(r: EncounterRun) {
     if (r !== this.last || r.time < this.since) {
-      if (r !== this.last && r.opening && r.time < 0.4)
-        this.play("knock", 0.32);
+      if (r.time < 0.4) {
+        this.landing(r);
+        if (r.opening) {
+          this.play("release", 0.83);
+          this.play("bell", 0.47, 0, 0.97 + (r.room % 5) * 0.015);
+        }
+      }
       this.last = r;
       this.since = -0.001;
     }
     const from = Math.max(r.time - 0.38, this.since);
+    if (!r.failed) {
+      if (
+        !r.actions.length &&
+        from < r.end + 0.4 * r.speed &&
+        r.time >= r.end + 0.4 * r.speed
+      )
+        this.play("slam", 0.63);
+      if (from < r.end + 0.57 * r.speed && r.time >= r.end + 0.57 * r.speed)
+        this.play("motor", 0.57, 0, 1.05);
+    }
     for (const c of r.cues)
       if (c.at > from) this.play(c.effect, c.level, c.pan * r.flip);
     for (const a of r.entry.actors) {
@@ -191,9 +225,12 @@ export class Sound {
           Math.floor(pose(a, from).phase * freq)
       )
         this.play(
-          "step",
-          0.13 + 0.58 * (now / a.duration) ** 2,
+          Math.floor(position.phase * freq) % 2 && this.theme.bank?.clips.heel
+            ? "heel"
+            : "step",
+          0.18 + 0.55 * (now / a.duration) ** 2,
           position.x * 2 * r.flip,
+          0.82 + position.depth * 0.23,
         );
     }
     for (const res of r.results)
@@ -202,8 +239,15 @@ export class Sound {
           res.outcome === "killed"
             ? this.theme.attacks[res.a.attack].cue
             : res.outcome === "repelled"
-              ? "slam"
+              ? this.theme.bank
+                ? (["crash", "scrape", "batter", "pound", "wings"] as const)[
+                    (r.room + r.entry.actors.indexOf(res.a)) % 5
+                  ]
+                : "slam"
               : res.outcome,
+          res.outcome === "safe" ? 0.5 : 1,
+          0,
+          0.92 + (r.room % 6) * 0.03,
         );
     this.since = r.time;
   }

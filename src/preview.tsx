@@ -9,6 +9,9 @@ type Props = {
   entry: Encounter;
   time: number;
   seed: number;
+  room: number;
+  gap?: number;
+  nextRoom?: number;
   mirror?: number;
   actions: Action[];
   playing: boolean;
@@ -23,6 +26,8 @@ export function Preview(props: Props) {
   const { theme, entry, seed, time, actions, playing, sound, muted } = props;
   const fingerprint = JSON.stringify([
     theme.background,
+    theme.cabin,
+    theme.landings.map((l) => l.image),
     theme.barrier,
     theme.button,
     Object.entries(theme.assets).map(([k, a]) => [
@@ -71,8 +76,20 @@ export function Preview(props: Props) {
     const stage = ref.current;
     const rng = random(seed);
     const flip = props.mirror ?? (rng() > 0.5 ? 1 : -1);
-    if (run.current.entry !== entry || run.current.flip !== flip)
-      run.current = new EncounterRun(entry, entry.speed, flip);
+    if (
+      run.current.entry !== entry ||
+      run.current.flip !== flip ||
+      run.current.room !== props.room
+    )
+      run.current = new EncounterRun(
+        entry,
+        entry.speed,
+        flip,
+        0,
+        props.room,
+        props.gap,
+      );
+    run.current.nextRoom = props.nextRoom;
     const r = run.current;
     stage.theme = theme;
     r.actions = actions;
@@ -89,6 +106,9 @@ export function Preview(props: Props) {
     entry,
     seed,
     props.mirror,
+    props.room,
+    props.gap,
+    props.nextRoom,
     time,
     actions,
     ready,

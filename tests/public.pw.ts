@@ -16,17 +16,17 @@ test("start, sound, gate cycle and keyboard repeat", async ({ page }) => {
   await expect(page.locator("#sound")).toHaveClass(/muted/);
   await page.locator("#bell").click();
   await page.keyboard.down("Space");
-  await expect(page.locator("#label")).toHaveText("Gate shut");
+  await expect(page.locator("#label")).toHaveText("Locked");
   await page.keyboard.down("Space");
   await page.clock.fastForward(2200);
-  await expect(page.locator("#label")).toHaveText("Gate shut");
+  await expect(page.locator("#label")).toHaveText("Locked");
   await page.keyboard.up("Space");
 });
 test("missing asset yields a retry", async ({ page }) => {
-  await page.route("**/grille.webp", (r) => r.abort());
+  await page.route("**/liftgate.webp", (r) => r.abort());
   await page.goto("./");
-  await expect(page.locator("#failure")).toContainText("grille");
-  await page.unroute("**/grille.webp");
+  await expect(page.locator("#failure")).toContainText("liftgate");
+  await page.unroute("**/liftgate.webp");
   await page.getByText("Try again").click();
   await expect(page.locator("#game")).toHaveAttribute("data-state", "ready");
 });
@@ -46,17 +46,20 @@ test("mobile tap, rotate and touch release", async ({ browser }) => {
     viewport: { width: 375, height: 740 },
   });
   await p.clock.install();
-  await ready(p, 17);
+  const seed = Array.from({ length: 50 }, (_, i) => i).find((i) =>
+    schedule(hotel, i)[0].e.actors.every((a) => a.danger),
+  )!;
+  await ready(p, seed);
   await p.tap("#bell");
   await p.tap("#bell");
-  await expect(p.locator("#label")).toHaveText("Gate shut");
-  const first = schedule(hotel, 17)[0],
+  await expect(p.locator("#label")).toHaveText("Locked");
+  const first = schedule(hotel, seed)[0],
     impact = length(first.e) / first.speed;
   await p.clock.fastForward(Math.round(impact * 1000));
-  await expect(p.locator("#label")).toHaveText("Gate shut");
+  await expect(p.locator("#label")).toHaveText("Locked");
   await expect(p.locator("#tip")).toHaveText("Held back");
   await p.clock.fastForward(Math.round(first.gap * 1000 + 500));
-  await expect(p.locator("#label")).toHaveText("Tap to close");
+  await expect(p.locator("#label")).toHaveText("Close");
   for (const [width, height] of [
     [320, 568],
     [412, 915],
@@ -87,7 +90,7 @@ test("full perfect shift, recorded replay and new shift", async ({ page }) => {
     now = ms;
   }
   for (const { e, speed, gap } of plan) {
-    saved+=e.actors.filter(a=>!a.danger).length;
+    saved += e.actors.filter((a) => !a.danger).length;
     const window = tapWindow({ ...e, speed });
     if (window) {
       await advance(at + (window.start + window.end) / 2 / speed);
@@ -97,6 +100,7 @@ test("full perfect shift, recorded replay and new shift", async ({ page }) => {
     await advance(at + 0.02);
   }
   await expect(page.locator("h2")).toHaveText("All accounted for");
+  await expect(page.locator("#endless")).toBeVisible();
   await expect(page.locator("#stats")).toContainText(saved + " saved");
   await page.evaluate(() => document.getElementById("again")!.click());
   for (let i = 1; i <= Math.ceil(at); i += 2)
@@ -130,7 +134,7 @@ test("replay links wait for a gesture, play taps and can be exited", async ({
   await expect(page.locator("#bell")).toHaveClass(/down/);
   await expect(page.locator("#label")).toHaveText("End replay");
   await page.keyboard.press("Space");
-  await expect(page.locator("#label")).toHaveText("Tap to close");
+  await expect(page.locator("#label")).toHaveText("Close");
 });
 test("a broken or missing audio device does not block play", async ({
   page,
@@ -147,5 +151,5 @@ test("a broken or missing audio device does not block play", async ({
   await ready(page);
   await page.keyboard.press("Space");
   await page.keyboard.press("Space");
-  await expect(page.locator("#label")).toHaveText("Gate shut");
+  await expect(page.locator("#label")).toHaveText("Locked");
 });

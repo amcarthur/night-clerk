@@ -11,24 +11,72 @@ export function random(seed: number) {
     return ((n ^ (n >>> 14)) >>> 0) / 4294967296;
   };
 }
-export function schedule(t: Theme, seed: number) {
-  const rng = random(seed),
+export const stops = 25;
+export const tier = (i: number) => (i < 2 ? 0 : 1 + Math.floor(i / 5));
+export function schedule(t: Theme, seed: number, cycle = 0) {
+  const rng = random(seed + cycle * 714367),
     used = new Set<Encounter>();
-  return Array.from({ length: 12 }, (_, i) => {
-    const hour = Math.floor(i / 2);
-    const pool = t.encounters.filter((e) => e.min <= hour && e.weight);
-    let set = pool.filter((e) => !used.has(e));
-    if (!set.length) {
-      used.clear();
-      set = pool;
+  function shuffle<T>(items: T[]) {
+    for (let i = items.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [items[i], items[j]] = [items[j], items[i]];
     }
+    return items;
+  }
+  const byZone = new Map<number, number[]>();
+  t.landings.forEach((l, i) =>
+    byZone.set(l.zone, [...(byZone.get(l.zone) ?? []), i]),
+  );
+  for (const set of byZone.values()) shuffle(set);
+  const rooms = t.route
+    ? t.route.map((z) => byZone.get(z)!.pop()!)
+    : shuffle(t.landings.map((_, i) => i));
+  // A variable manifest prevents blind tapping while keeping the rescue target comparable.
+  const quotas = shuffle([
+    2,
+    3,
+    4,
+    1 + Math.floor(rng() * 5),
+    2 + Math.floor(rng() * 3),
+  ]);
+  const choices = quotas.flatMap((n) =>
+    shuffle([0, 0, 1, n === 5 ? 2 : +(n >= 3), n >= 4 ? 2 : +(n >= 2)]),
+  );
+  const previous: string[] = [];
+  return Array.from({ length: stops }, (_, i) => {
+    const level = cycle ? 5 : tier(i);
+    const pool = t.encounters.filter((e) => e.weight && e.min <= level);
+    const eligible = pool.filter((e) => e.min === level);
+    const list = eligible.length ? eligible : pool;
+    const category = list.filter(
+      (e) => e.actors.filter((a) => !a.danger).length === choices[i],
+    );
+    const available = category.length ? category : list;
+    const unique = available.filter((e) => !used.has(e));
+    const set = unique.length ? unique : available;
     let ticket = rng() * set.reduce((n, e) => n + e.weight, 0);
-    const e = set.find((e) => (ticket -= e.weight) <= 0) ?? set[0];
-    used.add(e);
+    const source = set.find((e) => (ticket -= e.weight) <= 0) ?? set[0];
+    used.add(source);
+    const e = source.actors.some((a) => a.returnGuest)
+      ? {
+          ...source,
+          actors: source.actors.map((a) => {
+            if (!a.returnGuest) return a;
+            const masks = previous.filter((k) =>
+              a.path.every((p) => Object.hasOwn(t.assets[k].clips, p.clip)),
+            );
+            return { ...a, mask: masks.at(-1) ?? a.mask };
+          }),
+        }
+      : source;
+    for (const a of e.actors) if (!a.danger) previous.push(a.asset);
+    const room = rooms[i % rooms.length] ?? 0;
     return {
       e,
-      speed: e.speed * (0.95 + hour * 0.055 + rng() * 0.09),
-      gap: 0.75 + rng() * 1.1,
+      source,
+      room,
+      speed: e.speed * (0.974 + 0.056 * rng() + Math.min(cycle * 0.026, 0.095)),
+      gap: 2.04 + rng() * 0.46,
       flip: rng() > 0.5 ? -1 : 1,
     };
   });
@@ -89,16 +137,26 @@ export class EncounterRun {
   cues: Cue[] = [];
   time = 0;
   failed?: Result;
+  nextRoom?: number;
   constructor(
     public entry: Encounter,
     public speed = entry.speed,
     public flip = 1,
     public opening = 0,
+    public room = 0,
+    public gap = 2.1,
   ) {}
   get end() {
     return length(this.entry);
   }
   get barrier() {
+    if (
+      this.entry.actors.length &&
+      !this.failed &&
+      this.time >= this.end &&
+      !this.actions.length
+    )
+      return clamp(((this.time - this.end) / this.speed - 0.4) / shut);
     return gate(this.actions, this.time / this.speed, this.opening);
   }
   tap(time: number) {
@@ -142,7 +200,7 @@ export class EncounterRun {
     );
   }
 }
-export type Tape = { seed: number; actions: Action[] };
+export type Tape = { seed: number; actions: Action[]; endless?: boolean };
 export class Night {
   plan: ReturnType<typeof schedule>;
   index = 0;
@@ -153,14 +211,31 @@ export class Night {
   run: EncounterRun;
   tape: Tape;
   end?: "dawn" | "lost" | "dead";
-  constructor(theme: Theme, seed: number) {
+  constructor(
+    private theme: Theme,
+    seed: number,
+    public endless = false,
+  ) {
     this.tape = { seed, actions: [] };
+    if (endless) this.tape.endless = true;
     this.plan = schedule(theme, seed);
     this.run = this.next();
   }
+  get manifest() {
+    return this.plan.reduce(
+      (n, p) => n + p.e.actors.filter((a) => !a.danger).length,
+      0,
+    );
+  }
   next(opening = 0) {
+    if (this.endless && this.index === this.plan.length - 1)
+      this.plan.push(
+        ...schedule(this.theme, this.tape.seed, this.plan.length / stops),
+      );
     const p = this.plan[this.index];
-    return new EncounterRun(p.e, p.speed, p.flip, opening);
+    const run = new EncounterRun(p.e, p.speed, p.flip, opening, p.room, p.gap);
+    run.nextRoom = this.plan[this.index + 1]?.room;
+    return run;
   }
   get delta() {
     return this.time - this.start;
@@ -209,7 +284,7 @@ export class Night {
   }
 }
 export function replay(t: Theme, tape: Tape, time: number) {
-  const night = new Night(t, tape.seed);
+  const night = new Night(t, tape.seed, tape.endless);
   for (const a of tape.actions) {
     if (a.time > time) break;
     night.tap(a.time);

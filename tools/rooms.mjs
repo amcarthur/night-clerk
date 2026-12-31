@@ -1,0 +1,48 @@
+import sharp from "sharp";
+import { existsSync } from "node:fs";
+import { readFileSync } from "node:fs";
+const used = new Set(
+  [
+    ...readFileSync("src/hotel.ts", "utf8").matchAll(/\[\s*(\d+),\s*"[A-Z]/g),
+  ].map((m) => Number(m[1])),
+);
+for (let i = 0; i < 11; i++) {
+  const file = "art/floors" + i + ".png";
+  if (!existsSync(file)) continue;
+  const { width, height } = await sharp(file).metadata();
+  for (let j = 0; j < 4; j++) {
+    if (!used.has(i * 4 + j)) continue;
+    const w = width >> 1,
+      h = height >> 1;
+    await sharp(file)
+      .extract({
+        left: (j % 2) * w + 4,
+        top: (j >> 1) * h + 4,
+        width: w - 8,
+        height: h - 8,
+      })
+      .resize(480, 270)
+      .webp({ quality: 91 })
+      .toFile("public/landing" + (i * 4 + j) + ".webp");
+  }
+}
+for (const key of ["cabin", "liftgate"]) {
+  const { data, info } = await sharp("art/" + key + ".png")
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  for (let i = 0; i < data.length; i += 4) {
+    const x = ((i / 4) % info.width) / info.width,
+      y = Math.floor(i / 4 / info.width) / info.height;
+    if (
+      key === "cabin"
+        ? x > 0.256 && x < 0.744 && y > 0.13 && y < 0.908 && data[i] < 18
+        : data[i] < 23 && data[i + 1] < 21
+    )
+      data[i + 3] = 0;
+  }
+  await sharp(data, { raw: info })
+    .resize(key === "cabin" ? 740 : 398)
+    .webp({ quality: 94 })
+    .toFile("public/" + key + ".webp");
+}

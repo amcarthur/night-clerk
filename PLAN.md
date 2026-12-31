@@ -20,6 +20,13 @@
 4. Deployed the director. Verified curve edits, drag sequencing, source imports, draft play and error reporting. Added copyable replay links.
 5. See docs/QA.md for release checks. Physical-device testing and external playtesting remain open.
 6. Replaced the initial timed tap with a latch. Reordered mixed encounters to put every human ahead of the first threat. Added gate impact feedback, opening on the next sequence and an editor window covering the whole group.
+## The Night Porter revision
+- [x] Prototype and inspect three landings, running frames, a latch, a side entry and an impact. Listen to original Sound stems and the sequenced REAPER mix.
+- [x] Revise portrait crop, clear the lift on the title screen, author tiered attack and rescue patterns.
+- [ ] Route the service car from the roof to the lobby through guest, amenity and events floors. Drop incongruous rooms.
+- [ ] Integrate the director, reactions, replay and endless mode. Verify distribution and time budgets.
+- [ ] Check animation, audio, touch, full shifts, production output, documentation and Pages.
+
 
 
 

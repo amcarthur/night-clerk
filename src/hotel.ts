@@ -1,3 +1,4 @@
+import clips from "./bank.json" with { type: "json" };
 import {
   parse,
   type Actor,
@@ -75,7 +76,9 @@ const shade = (
   attack: (
     {
       porter: "grin",
+      porterrun: "grin",
       long: "button",
+      climber: "crawl",
       veilwalk: "veil",
       lamp: "light",
       nestwalk: "nest",
@@ -100,34 +103,265 @@ const linger = (a: Actor, retreat = false): Actor => ({
       clip: a.danger ? "rush" : "walk",
       ease: retreat ? 1.13 : 0.86,
     },
-    a.path[1],
+    a.path.at(-1)!,
   ],
 });
-const turn = (a: Actor): Actor => ({
-  ...a,
-  path: [
-    { ...a.path[0], x: -0.43 },
-    { at: 0.47, x: 0.23, progress: 0.53, clip: "walk", ease: 0.8 },
-    a.path[1],
+// Zone order follows the lift shaft. A shuffled wing cannot move a ballroom into the guest tower.
+const zones: [number, string, Cue["effect"]?][][] = [
+  [
+    [20, "Roof Garden", "water"],
+    [31, "Sky Bar", "jazz"],
   ],
-});
+  [
+    [28, "Penthouse"],
+    [29, "Executive Club", "jazz"],
+    [30, "Sky Restaurant", "jazz"],
+    [12, "Royal Suite"],
+  ],
+  [
+    [0, "Grand Suites"],
+    [32, "Peacock Wing"],
+    [33, "West Wing"],
+    [34, "Regency Suites"],
+    [35, "Blue Suites"],
+    [36, "Garden Wing"],
+    [37, "Honeymoon Suites"],
+    [38, "Fire Damaged Wing", "pipes"],
+    [39, "Mirror Suites"],
+  ],
+  [
+    [24, "Skybridge", "water"],
+    [13, "Winter Garden", "water"],
+  ],
+  [
+    [1, "Indoor Pool", "water"],
+    [17, "Steam Baths", "water"],
+    [42, "Health Club", "pipes"],
+  ],
+  [
+    [2, "Laundry", "pipes"],
+    [40, "Linen Service", "pipes"],
+  ],
+  [
+    [3, "Ballroom", "jazz"],
+    [4, "Wedding Banquet", "jazz"],
+    [5, "Banquet Kitchen", "pipes"],
+    [9, "Cocktail Lounge", "jazz"],
+    [41, "Conference Hall"],
+  ],
+  [
+    [25, "Bell Service"],
+    [43, "Mezzanine"],
+  ],
+  [[7, "Grand Lobby"]],
+];
+const route = [1, 3, 9, 1, 3, 2, 4, 1, 1].flatMap((count, zone) =>
+  Array<number>(count).fill(zone),
+);
+// Seconds of headroom after identity and the last boarding, before travel time is deducted.
+const tiers = [
+  ["Penthouse", 1.98, "ada", "porter", "finn", "veilwalk"],
+  ["Suites", 1.37, "iris", "porterrun", "june", "long"],
+  ["Guests", 1.08, "otis", "long", "ada", "nestwalk"],
+  ["Staff", 0.86, "june", "nestwalk", "iris", "lamp"],
+  ["Service", 0.71, "ada", "lamp", "otis", "porterrun"],
+  ["Ground", 0.595, "iris", "veilwalk", "finn", "long"],
+] as const;
+function chapter(
+  [wing, margin, lead, hunter, second, shadow]: (typeof tiers)[number],
+  level: number,
+) {
+  const impact = 6.15 - level * 0.135;
+  const board = impact - margin;
+  const save = (id = lead as string, x = -0.135, at = board, delay = 0.37) =>
+    guest(id, at - delay, x, delay);
+  function charge(
+    id: string,
+    x: number,
+    mask: string,
+    at = impact,
+    slack: number = margin,
+    delay = 0.38,
+  ) {
+    const duration = at - delay;
+    const a = shade(id, duration, x, delay, 1 - slack / duration, mask);
+    a.distance = 5;
+    a.path = [
+      { ...a.path[0], ease: 0.91 },
+      { at: a.reveal, x: x + 0.048, progress: 0.67, clip: "rush", ease: 1.35 },
+      { ...a.path[1], clip: "rush" },
+    ];
+    return a;
+  }
+  function side(
+    id: string,
+    x: number,
+    at = impact,
+    hostile = true,
+    slack: number = margin,
+  ) {
+    const duration = slack + 0.34;
+    const a = hostile
+      ? shade(id, duration, x, at - duration, 0.34 / duration)
+      : guest(id, duration, x, at - duration);
+    a.origin = x < 0 ? "left" : "right";
+    a.distance = 2.42;
+    a.path[0] = { ...a.path[0], ease: 1.26, clip: "rush" };
+    return a;
+  }
+  const hinge = (a: Actor) =>
+    cue(a.start - 0.22, "hinge", 0.5, a.origin === "left" ? -0.9 : 0.9, 0.71);
+  const door = side("porterrun", 0.115);
+  const breakIn = side(hunter, -0.09, impact, true, margin + 0.07);
+  const runner = side(
+    "finnrun",
+    0.08,
+    impact - 0.46,
+    false,
+    Math.max(1, margin),
+  );
+  const ceiling: Actor = {
+    ...shade(
+      "climber",
+      margin + 0.18,
+      0.12,
+      board - 0.18,
+      0.18 / (margin + 0.18),
+    ),
+    distance: 2.67,
+    origin: "ceiling",
+  };
+  const mimic = charge(shadow, 0.13, second);
+  const jitter = cue(board - 0.11, "flicker", 0.23, 0, 0.63);
+  const falseAlarm = save("finnrun", 0, impact - 0.19, 1.23);
+  falseAlarm.path[0].clip = "rush";
+  const listener = linger(charge(hunter, 0, second), level % 2 === 0);
+  listener.path[2].at = listener.reveal;
+  listener.path[1].at = listener.reveal * 0.62;
+  const turncoat = charge(shadow, 0, lead, impact, margin + 0.1, 0.93);
+  const interruption = side(
+    "climber",
+    0.08,
+    impact + 0.61,
+    true,
+    margin + 0.21,
+  );
+  const make = (
+    name: string,
+    actors: Actor[],
+    events: Cue[] = [],
+    weight = 5,
+  ) => visit(wing + " - " + name, level, actors, events, weight);
+  return [
+    make("Sprinter", [charge("porterrun", 0, "finn")], [jitter]),
+    make(
+      "Listener",
+      [listener],
+      [cue(2, "knock", 0.56, -0.5), cue(2.8, "blackout", 0.42)],
+    ),
+    make(
+      "Return",
+      [{ ...turncoat, returnGuest: true }],
+      [cue(1.7, "breath", 1, 0.48), jitter],
+      3,
+    ),
+    make(
+      "Interruption",
+      [breakIn, interruption],
+      [hinge(breakIn), cue(2.3, "phone", 0.8, 0.6)],
+      level ? 5 : 1,
+    ),
+    make(
+      "Ceiling Guest",
+      [ceiling],
+      [
+        cue(ceiling.start - 0.1, "knock", 0.48),
+        cue(board - 0.21, "warp", 0.45),
+      ],
+      2,
+    ),
+    make(
+      "Lights Out",
+      [charge("lamp", 0, "june", impact - 0.4, margin + 0.02, 0.27)],
+      [cue(board - 1.37, "blackout", 0.78), cue(board - 0.43, "flash", 0.25)],
+      1,
+    ),
+    make("Late Arrival", [save(), door], [hinge(door)]),
+    make("False Alarm", [falseAlarm], [jitter, cue(2, "breath", 1, 0.47)]),
+    make("Impostor", [save(), mimic], [cue(1.9, "cold", 1.8)]),
+    make("Escape Route", [runner], [hinge(runner), cue(1.7, "phone")], 3),
+    make(
+      "Mimic",
+      [save(second), charge(hunter, 0.13, second, impact, margin + 0.13, 0.48)],
+      [jitter],
+    ),
+    make(
+      "Wake Up Call",
+      [linger(save(lead, 0, impact - 0.27))],
+      [cue(1.52, "phone"), cue(2.1, "knock")],
+      4,
+    ),
+    make(
+      "Blind Spot",
+      [save(), ceiling],
+      [cue(ceiling.start, "knock", 0.35, -0.3)],
+      2,
+    ),
+    make(
+      "Hitchhiker",
+      [save(), charge("nestwalk", 0.127, second), interruption],
+      [cue(1, "moths", 3), hinge(interruption)],
+      2,
+    ),
+    make(
+      "Overtime",
+      [
+        save(),
+        save(second, 0.134, board - 0.72, 0.12),
+        charge("porterrun", 0, "otis", impact, margin, 0.8),
+      ],
+      [cue(1.1, "clock"), jitter],
+    ),
+    make(
+      "Honeymoon",
+      [save(second, 0.137, impact - 0.24), save(lead, -0.135, board - 0.26)],
+      [cue(1.26, "cold", 1)],
+    ),
+    make(
+      "Last Dance",
+      [save(lead, 0.13, board - 0.82, 0.16), save(second, -0.13), door],
+      [hinge(door), cue(1.9, "moths", 2)],
+      3,
+    ),
+  ];
+}
 export const hotel: Theme = parse({
   name: "Hotel Vesper",
   swarm: "emperor",
-  phone: [0.697, 0.669, 0.362, 0.117],
-  lights: [
-    [-0.43, 0.24, 0.21],
-    [0.43, 0.24, 0.21],
-    [-0.19, 0.366, 0.18],
-    [0.19, 0.366, 0.18],
-    [0, 0.209, 0.19],
-    [-0.83, 0.39, 0.31],
-  ],
-  title: "Night Clerk",
+  title: "The Night Porter",
   date: "October 31, 1978",
-  background: "vesper.webp",
-  barrier: "grille.webp",
+  background: "landing0.webp",
+  cabin: "cabin.webp",
+  barrier: "liftgate.webp",
   button: "bell.webp",
+  threshold: 0.9,
+  bank: { file: "lift.mp3", clips },
+  cover: [
+    "Let guests board. Watch for impostors.",
+    "Tap once to ",
+    "close the gate.",
+  ],
+  opening: "The gate locks until the next floor.",
+  control: "Close",
+  route,
+  landings: zones.flatMap((ls, zone) =>
+    ls.map(([i, name, ambience]) => ({
+      zone,
+      name,
+      image: "landing" + i + ".webp",
+      ambience,
+    })),
+  ),
   ambient: "room.mp3",
   volume: 0.8,
   sounds: {},
@@ -136,6 +370,9 @@ export const hotel: Theme = parse({
   light: 1,
   grain: 0.19,
   assets: {
+    climber: sprite("climber", 0.85),
+    porterrun: sprite("porterrun", 0.94),
+    finnrun: sprite("finnrun", 0.9),
     otis: sprite("otis"),
     ada: sprite("ada", 0.93),
     iris: sprite("iris", 0.93),
@@ -157,32 +394,39 @@ export const hotel: Theme = parse({
     porter: sprite("porter", 1.08, [0.127, 0.026]),
   },
   attacks: {
+    crawl: {
+      image: "crawlend.webp",
+      mode: "lunge",
+      duration: 1.9,
+      cue: "bellow",
+      line: "You forgot to look up.",
+    },
     nest: {
       image: "nest.webp",
       mode: "swarm",
       duration: 2.1,
       cue: "hiss",
-      line: "By morning the moths had eaten through the ledger.",
+      line: "By morning the moths had eaten through the cables.",
     },
     veil: {
       image: "veil.webp",
       mode: "blink",
       duration: 2.35,
-      cue: "strike",
+      cue: "shriek",
       line: "She had been waiting for someone to lift the veil.",
     },
     button: {
       image: "endlong.webp",
       mode: "lunge",
       duration: 1.75,
-      cue: "hiss",
+      cue: "bellow",
       line: "He found two more buttons for his coat.",
     },
     light: {
       image: "endlamp.webp",
       mode: "blink",
       duration: 1.91,
-      cue: "hiss",
+      cue: "static",
       line: "Another light came on in the east wing.",
     },
     grin: {
@@ -193,193 +437,5 @@ export const hotel: Theme = parse({
       line: "The bellhop kept a key to every room.",
     },
   },
-  encounters: [
-    visit(
-      "Room Service",
-      0,
-      [arrival("porter", true, 6)],
-      [cue(1, "knock", 0.5, -0.6), cue(3, "flicker")],
-    ),
-    visit("Jazz Club", 0, [guest("otis")], [cue(2, "clock")]),
-    visit(
-      "Early Check In",
-      0,
-      [guest("ada", 5.2)],
-      [cue(1, "phone", 0.6, 0.8)],
-    ),
-    visit(
-      "Nice Night",
-      0,
-      [shade("veilwalk", 5.6, 0, 0, 0.42)],
-      [cue(2.35, "cold", 2)],
-    ),
-    visit(
-      "Clean Towels",
-      0,
-      [guest("iris", 5.5)],
-      [cue(1.1, "knock", 0.3, -0.6)],
-    ),
-    visit(
-      "The Long Way",
-      1,
-      [turn(shade("long", 5.55))],
-      [cue(1.4, "warp", 2.3)],
-    ),
-    visit(
-      "The Couple",
-      1,
-      [guest("ada", 5, -0.14), guest("finn", 5.2, 0.14, 0.42)],
-      [cue(1, "phone")],
-    ),
-    visit(
-      "Flight 77",
-      1,
-      [linger(guest("june", 5.8))],
-      [cue(2.4, "blackout", 0.8)],
-    ),
-    visit(
-      "Honeymoon",
-      1,
-      [shade("veilwalk", 5.6, 0, 0, 0.69, "ada")],
-      [cue(3.65, "blackout", 0.52), cue(3.88, "breath")],
-    ),
-    visit(
-      "Coat Check",
-      2,
-      [linger(shade("nestwalk", 5.8), true)],
-      [cue(0.2, "moths", 5), cue(3.2, "hiss", 1, 0.4, 0.35)],
-    ),
-    visit(
-      "Rose Suite",
-      2,
-      [guest("june", 4.5, 0.14), shade("veilwalk", 4.9, -0.12, 0.7)],
-      [cue(2, "flicker"), cue(4.9, "knock", 0.3, 0, 0.7, "open")],
-    ),
-    visit(
-      "False Alarm",
-      2,
-      [linger(guest("finn", 5.9), true)],
-      [cue(3.5, "flicker"), cue(4.2, "breath", 0.45, -0.7, 0.65, "closed")],
-    ),
-    visit(
-      "Lamp Service",
-      2,
-      [shade("lamp", 4.9)],
-      [cue(1.9, "blackout", 1.8), cue(4, "flash")],
-      1,
-    ),
-    visit(
-      "Flight Delay",
-      3,
-      [
-        shade("long", 5, 0.14, 0, 0.68, "otis"),
-        guest("june", 3.85, -0.14, 0.35),
-      ],
-      [cue(3.2, "warp", 1.45)],
-    ),
-    visit(
-      "All Night Long",
-      3,
-      [
-        guest("otis", 3.8, 0.13),
-        shade("porter", 5.5, -0.11),
-        guest("ada", 4.13, 0.14, 0.5),
-      ],
-      [cue(0.75, "phone")],
-    ),
-    visit(
-      "Sweethearts",
-      3,
-      [guest("finn", 4.3, -0.14), shade("lamp", 4.3, 0.14, 0.92, 0.71, "finn")],
-      [cue(3.85, "flicker", 0.34)],
-    ),
-    visit(
-      "Bed Bugs",
-      3,
-      [turn(shade("nestwalk", 4.5, 0, 0.6, 0.69, "iris"))],
-      [cue(0.4, "moths", 5), cue(3.55, "hiss", 0.25, -0.6, 0.32)],
-    ),
-    visit(
-      "The Elevator Is Out",
-      3,
-      [
-        guest("iris", 4.2, -0.145),
-        guest("otis", 4.7, 0.145),
-        guest("june", 5.2, 0, 0.72),
-      ],
-      [cue(1.9, "blackout", 0.9)],
-    ),
-    visit(
-      "Room Thirteen",
-      4,
-      [linger(shade("long", 5.5, 0, 0, 0.77, "june"), true)],
-      [cue(3.75, "blackout", 0.71), cue(4.32, "knock")],
-      8,
-    ),
-    visit(
-      "Double Shift",
-      4,
-      [
-        shade("porter", 5.48, 0.145),
-        guest("iris", 4.33, -0.145),
-        shade("veilwalk", 4.7, -0.04, 0.4, 0.7, "ada"),
-      ],
-      [cue(2.6, "warp", 1.1)],
-      8,
-    ),
-    visit(
-      "Borrowed Light",
-      4,
-      [guest("ada", 4.1, 0.13), shade("lamp", 4.17, -0.14, 0.68, 0.79, "iris")],
-      [cue(3.7, "flicker", 0.4)],
-    ),
-    visit(
-      "The Ballroom Fire",
-      4,
-      [
-        shade("nestwalk", 5.8, -0.12),
-        shade("long", 5.02, 0.14),
-        guest("finn", 3.77, 0, 0.45),
-      ],
-      [cue(1.1, "moths", 3), cue(3.15, "flash")],
-      4,
-    ),
-    visit(
-      "Morning Call",
-      5,
-      [
-        guest("iris", 3.66, -0.14),
-        shade("porter", 5.5, 0.14, 0, 0.79, "otis"),
-        guest("ada", 4.18, -0.025, 0.56),
-      ],
-      [cue(2.9, "phone", 0.5, 0.8)],
-      15,
-    ),
-    visit(
-      "Till Death",
-      5,
-      [
-        shade("veilwalk", 5.97, -0.14, 0, 0.73, "june"),
-        guest("otis", 4.7, 0.14),
-        shade("nestwalk", 4.8, 0, 0.6, 0.76, "iris"),
-      ],
-      [cue(1.33, "cold", 2), cue(3, "breath"), cue(4.5, "moths", 1)],
-      16,
-    ),
-    visit("Last Call", 1, [
-      arrival("otis", false, 4, -0.11),
-      arrival("porter", true, 4.5, 0.11, 0.75),
-    ]),
-    visit(
-      "Double Booking",
-      1,
-      [{ ...arrival("porter", true, 5), mask: "otis", reveal: 0.68 }],
-      [cue(3.4, "cold")],
-    ),
-    visit("After Hours", 2, [
-      arrival("porter", true, 5.85, 0.11),
-      arrival("otis", false, 4.9, -0.11),
-    ]),
-    visit("Ballroom", 2, [arrival("otis", false, 4.3)], [cue(2, "phone")]),
-  ],
+  encounters: tiers.flatMap(chapter),
 });

@@ -513,3 +513,169 @@ h2 {
     }
   }
 }
+#game #bell img {
+  display: none;
+}
+#game #bell {
+  bottom: max(4.6%, env(safe-area-inset-bottom));
+  padding: 0;
+}
+#game .plate {
+  min-width: min(72vw, 34dvh);
+  border-radius: 6px;
+  padding: 5px;
+}
+#game .plate b {
+  height: clamp(40px, 7.3dvh, 80px);
+  border-radius: 4px;
+}
+[data-state="play"] .plate #label {
+  font-family: "IBM Plex Mono", monospace;
+  color: #311808;
+  background: linear-gradient(#ffd47d, #fff2bb 45%, #f5c074);
+  text-shadow: 0 1px #fff8;
+  box-shadow:
+    inset 0 0 0 2px #301509,
+    inset 0 0 0 4px #ffeab9,
+    0 0 22px #ff941066;
+}
+[data-state="play"] #bell.down .plate #label {
+  color: #ffe2ae;
+  background: linear-gradient(#62221a, #872a1e);
+  text-shadow: 0 0 7px #f50;
+}
+[data-state="play"] #bell:not(.down) #label:before {
+  content: "";
+  width: 1.12em;
+  height: 0.86em;
+  clip-path: polygon(
+    0 0,
+    45% 44%,
+    45% 0,
+    55% 0,
+    55% 44%,
+    100% 0,
+    100% 100%,
+    55% 56%,
+    55% 100%,
+    45% 100%,
+    45% 56%,
+    0 100%
+  );
+  background: currentColor;
+  margin-right: 0.72em;
+}
+#game h1 {
+  font-size: min(8.3vw, 9dvh);
+}
+#cover {
+  top: 16%;
+}
+#game #status {
+  left: 3vw;
+  transform: none;
+  justify-content: flex-start;
+  width: auto;
+  gap: 0.8em;
+  top: max(3dvh, env(safe-area-inset-top));
+  height: clamp(36px, 5dvh, 50px);
+  padding: 0 1em;
+  background: #090508d9;
+  border: 1px solid #a06e39;
+  box-shadow:
+    0 0 0 2px #170b0c,
+    inset 0 0 12px black;
+  font-size: clamp(11px, min(3.5vw, 2dvh), 24px);
+}
+#clock {
+  color: #ffb44e;
+  text-shadow: 0 0 9px #ff6a00;
+  font-weight: bold;
+  text-transform: uppercase;
+}
+#room {
+  display: none;
+  position: absolute;
+  width: max-content;
+  left: 50%;
+  transform: translateX(-50%);
+  top: 10.5%;
+  background: #1a0a0bf5;
+  border: 1px solid #c1874f;
+  padding: 0.44em 1.45em;
+  font:
+    600 clamp(12px, 1.85dvh, 21px) Cinzel,
+    serif;
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  color: var(--gold);
+  box-shadow: 0 2px 6px #000;
+}
+[data-state="play"] #room {
+  display: block;
+}
+#game[data-state="play"] #tip {
+  top: 17%;
+  font-size: clamp(17px, 2.7dvh, 28px);
+}
+#game:not([data-state="play"]) #bell {
+  bottom: 13%;
+}
+@media (max-height: 540px) {
+  #room {
+    top: 5%;
+  }
+  #game #bell {
+    bottom: 2%;
+  }
+  #cover {
+    top: 9%;
+  }
+  #game:not([data-state="play"]) #bell {
+    bottom: 9%;
+  }
+}
+#descent {
+  margin-top: 2.3dvh;
+  text-transform: uppercase;
+  font-size: clamp(10px, 1.75dvh, 22px);
+  letter-spacing: 0.27em;
+  text-shadow: 0 1px 5px black;
+}
+#endless {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 6%;
+  color: var(--gold);
+  border-bottom: 1px solid #b37342;
+  text-shadow: 0 1px 4px #14070a;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  font-size: var(--small);
+  padding: 1.1dvh;
+}
+#game:not([data-state="end"], [data-state="ready"]) #endless {
+  display: none;
+}
+#game[data-state="play"] .plate #label {
+  padding: 0 1em;
+}
+#game[data-state="play"] #bell {
+  touch-action: none;
+}
+@media (max-height: 540px) {
+  #endless {
+    left: 85%;
+    bottom: 9%;
+    font-size: 9px;
+  }
+}
+@media (max-width: 460px) {
+  #game #status {
+    padding: 0 0.6em;
+    gap: 0.48em;
+    letter-spacing: 0.05em;
+  }
+}

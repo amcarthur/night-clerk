@@ -42,6 +42,7 @@ import { Preview } from "./preview";
 import { hotel, arrival, cue, sprite } from "./hotel";
 import { getTheme, listThemes, saveTheme, deleteTheme } from "./library";
 import {
+  effects,
   themeSchema,
   parse,
   type Theme,
@@ -108,9 +109,21 @@ function App() {
     a = e.actors[actor] ?? e.actors[0],
     active = theme.assets[asset] ?? theme.assets[a.asset];
   const scheduleList = useMemo(() => schedule(theme, seed), [theme, seed]);
-  const slotPlan = scheduleList.find((p) => p.e === e);
+  const [roomIndex, chooseRoom] = useState(-1);
+  const slotPlan = scheduleList.find((p) => p.source === e);
+  const room = theme.landings[roomIndex] ? roomIndex : (slotPlan?.room ?? 0);
+  const landing = theme.landings[room];
+  const editRoom = (changes: Partial<Theme["landings"][number]>) =>
+    patch({
+      landings: theme.landings.map((r, i) =>
+        i === room ? { ...r, ...changes } : r,
+      ),
+    });
   const pace = slotPlan?.speed ?? e.speed;
-  const preview = useMemo(() => ({ ...e, speed: pace }), [e, pace]);
+  const preview = useMemo(
+    () => ({ ...(slotPlan?.e ?? e), speed: pace }),
+    [e, slotPlan, pace],
+  );
   const trackEnd = Math.max(
     length(e),
     ...e.events.map((c) => c.at + c.duration),
@@ -118,12 +131,13 @@ function App() {
   const total =
     trackEnd +
     Math.max(
+      (slotPlan?.gap ?? 2.1) * pace,
       ...e.actors.map((a) =>
         a.danger ? theme.attacks[a.attack].duration * pace : 0.6,
       ),
     ) +
     0.15;
-  const audioKey = JSON.stringify([theme.ambient, theme.sounds]);
+  const audioKey = JSON.stringify([theme.ambient, theme.sounds, theme.bank]);
   const sound = useMemo(() => new Sound(theme), [audioKey]);
   useEffect(() => {
     sound.theme = theme;
@@ -647,6 +661,11 @@ function App() {
               {...{
                 theme,
                 entry: preview,
+                room,
+                gap: slotPlan?.gap,
+                nextRoom: slotPlan
+                  ? scheduleList[scheduleList.indexOf(slotPlan) + 1]?.room
+                  : undefined,
                 mirror: slotPlan?.flip,
                 time,
                 seed,
@@ -822,6 +841,12 @@ function App() {
                   change={(v) => change({ danger: v === "Threat" })}
                 />
                 <Select
+                  label="Entrance"
+                  value={a.origin ?? "hall"}
+                  items={["hall", "left", "right", "ceiling"]}
+                  change={(v) => change({ origin: v as Actor["origin"] })}
+                />
+                <Select
                   label="Disguise"
                   value={a.mask ?? ""}
                   items={["", ...names]}
@@ -855,6 +880,12 @@ function App() {
                 />
                 {a.danger && (
                   <>
+                    <Select
+                      label="Use prior guest"
+                      value={a.returnGuest ? "Yes" : "No"}
+                      items={["No", "Yes"]}
+                      change={(v) => change({ returnGuest: v === "Yes" })}
+                    />
                     <Field
                       label="Reveal"
                       value={a.reveal}
@@ -891,6 +922,46 @@ function App() {
           )}
           {tab === 2 && (
             <>
+              {landing && (
+                <Group name="Landing">
+                  <select
+                    aria-label="Preview landing"
+                    value={roomIndex}
+                    onChange={(ev) => chooseRoom(+ev.target.value)}
+                  >
+                    <option value={-1}>
+                      Auto · {theme.landings[slotPlan?.room ?? 0]?.name}
+                    </option>
+                    {theme.landings.map((r, i) => (
+                      <option key={i} value={i}>
+                        {r.name}
+                      </option>
+                    ))}
+                  </select>
+                  <Text
+                    label="Room name"
+                    value={landing.name}
+                    change={(name) => editRoom({ name })}
+                  />
+                  <Text
+                    label="Artwork"
+                    value={landing.image}
+                    change={(image) => editRoom({ image })}
+                  />
+                  <Select
+                    label="Room sound"
+                    value={landing.ambience ?? ""}
+                    items={["", ...effects]}
+                    change={(v) =>
+                      editRoom({
+                        ambience: v
+                          ? (v as Theme["landings"][number]["ambience"])
+                          : undefined,
+                      })
+                    }
+                  />
+                </Group>
+              )}
               <Group name="Encounter">
                 <Text
                   label="Name"
@@ -905,7 +976,7 @@ function App() {
                   change={(weight) => update({ weight })}
                 />
                 <Field
-                  label="First hour"
+                  label="Tier"
                   max={5}
                   step={1}
                   value={e.min}
@@ -941,12 +1012,13 @@ function App() {
                   <button
                     className="item"
                     key={i}
-                    onClick={() => jump(theme.encounters.indexOf(plan.e))}
+                    onClick={() => {
+                      chooseRoom(-1);
+                      jump(theme.encounters.indexOf(plan.source));
+                    }}
                   >
-                    <code>
-                      {Math.floor(i / 2) || 12}:{i % 2 ? "30" : "00"}
-                    </code>
-                    {plan.e.name}
+                    <code>F{25 - i}</code>
+                    {theme.landings[plan.room]?.name} · {plan.e.name}
                   </button>
                 ))}
               </Group>

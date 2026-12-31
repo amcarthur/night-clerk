@@ -16,6 +16,7 @@ const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const touch = matchMedia("(pointer:coarse)").matches;
 const query = new URLSearchParams(location.search);
 const locked = query.has("seed") ? Number(query.get("seed")) >>> 0 : undefined;
+const requestedLoop = query.has("endless");
 const shared = query.get("watch");
 function decodeWatch(): Tape | undefined {
   if (
@@ -39,7 +40,11 @@ function decodeWatch(): Tape | undefined {
       )
     )
       return;
-    return { seed: locked, actions: times.map((time) => ({ time })) };
+    return {
+      seed: locked,
+      endless: requestedLoop,
+      actions: times.map((time) => ({ time })),
+    };
   } catch {
     return;
   }
@@ -83,23 +88,28 @@ function fail(e: unknown) {
   retry.onclick = () => location.reload();
   el("failure").append(retry);
 }
-function start(tape?: Tape) {
+el("endless").onclick = () => start(undefined, true);
+function start(tape?: Tape, endless = requestedLoop) {
   replaying = tape;
   replayIndex = 0;
-  night = new Night(theme, tape?.seed ?? locked ?? rand());
+  night = new Night(
+    theme,
+    tape?.seed ?? locked ?? rand(),
+    tape?.endless ?? endless,
+  );
   started = clock();
 
   bell.classList.remove("down");
   change("play");
   audio.unlock();
-  audio.play("bell");
+  audio.play("bell", 0.62);
   set(
     "foot",
     tape
       ? "Replay  /  " + tape.seed
       : touch
-        ? "Opens next round"
-        : "Tap the bell or press Space",
+        ? "Opens on arrival"
+        : "Tap or press Space",
   );
   set("label", tape ? "End replay" : theme.control);
   tip.textContent = "";
@@ -107,7 +117,6 @@ function start(tape?: Tape) {
 function ring() {
   audio.unlock();
   audio.play("slam", 0.76);
-  audio.play("bell", 0.5);
 }
 function press() {
   if (state === "ready" || state === "end" || (state === "play" && replaying)) {
@@ -178,6 +187,7 @@ el("full").onclick = () => {
 async function copyLink(watch: boolean) {
   const url = new URL(location.href);
   url.search = "?seed=" + night.tape.seed;
+  if (night.endless) url.searchParams.set("endless", "1");
   if (watch)
     url.searchParams.set(
       "watch",
@@ -199,24 +209,32 @@ function report() {
   bell.classList.remove("down");
   const success = night.end === "dawn",
     fail = night.run.failed;
+  if (success && !replaying && !query.has("draft")) {
+    el("endless").hidden = false;
+    try {
+      localStorage.setItem("porter-cleared", "yes");
+    } catch {}
+  }
   set(
     "kicker",
-    success ? "06:00 AM  ·  " + theme.name : hour() + "  ·  Shift ended",
+    success ? "Grand Lobby  ·  " + theme.name : hour() + "  ·  Shift ended",
   );
   document.querySelector("h2")!.textContent = success
     ? night.totalLost
-      ? "Morning light"
+      ? "One room occupied"
       : "All accounted for"
     : fail
       ? "You let it in"
-      : "No vacancy";
+      : "Left behind";
   set(
     "line",
     fail
       ? theme.attacks[fail.a.attack].line
       : success
-        ? "The day clerk finds your initials in the dust."
-        : "Two guests were left in the hall.",
+        ? night.totalLost
+          ? "The lift is empty. Upstairs, a single call light still burns."
+          : "Everyone steps out into daylight. The lift returns to 25."
+        : "Two guests were left upstairs. The lift has stopped.",
   );
   set(
     "stats",
@@ -235,16 +253,16 @@ function report() {
   set("label", locked != null ? "Retry shift" : "New shift");
   set("share", "Copy challenge");
   set("copy", "Copy replay");
+  el("copy").hidden = night.tape.actions.length > 95;
   if (query.has("draft")) {
     el("copy").hidden = true;
     el("share").hidden = true;
   }
 }
 const hour = () =>
-  String(Math.floor(night.index / 2) || 12).padStart(2, "0") +
-  ":" +
-  (night.index % 2 ? "30" : "00") +
-  " AM";
+  night.endless
+    ? "Stop " + (night.index + 1)
+    : "Floor " + String(25 - (night.index % 25)).padStart(2, "0");
 function tick() {
   if (state === "error") return;
   if (hidden) {
@@ -285,7 +303,13 @@ function tick() {
     const r = night.run;
     audio.sync(r);
     set("clock", hour());
-    set("saved", night.totalSaved + " SAVED");
+    set("room", theme.landings[r.room]?.name ?? theme.name);
+    set(
+      "saved",
+      night.totalSaved + (night.endless ? "" : "/" + night.manifest) + " SAVED",
+    );
+    if (!replaying && night.totalLost)
+      set("foot", "1 left behind · Lose two and the lift stops");
     const result = r.results.at(-1);
     const feedback =
       result && r.time - result.at < 1.25
@@ -299,14 +323,16 @@ function tick() {
           ? theme.opening
           : "";
     if (tip.textContent !== feedback) tip.textContent = feedback;
-    const latched = r.actions.length > 0;
+    const latched = r.actions.length > 0 || r.time > r.end;
     bell.classList.toggle("down", latched);
-    if (!replaying)
+    if (!replaying && r.time > r.end + 0.6 * r.speed)
+      set("label", "Descending");
+    else if (!replaying)
       set(
         "label",
         latched
           ? r.barrier >= 0.85
-            ? "Gate shut"
+            ? "Locked"
             : "Closing"
           : r.barrier > 0
             ? "Opening"
@@ -342,6 +368,8 @@ async function init() {
     document.title = theme.title + " — " + theme.name;
   }
   try {
+    el("endless").hidden =
+      localStorage.getItem("porter-cleared") !== "yes" || requestedLoop;
     mute(localStorage.getItem("quiet") === "true");
   } catch {}
   if (!canvas.getContext("webgl2"))
@@ -369,7 +397,14 @@ async function init() {
     theme.cover[1],
     emphasis,
   );
-  set("label", recording ? "Watch replay" : "Begin shift");
+  set(
+    "label",
+    recording
+      ? "Watch replay"
+      : requestedLoop
+        ? "Endless shift"
+        : "Begin shift",
+  );
   set(
     "foot",
     recording

@@ -121,7 +121,7 @@ export class Stage {
     const w = this.canvas.clientWidth || 1,
       h = this.canvas.clientHeight || 1;
     this.aspect = w / h;
-    this.span = clamp(this.aspect, 0.68, 16 / 9);
+    this.span = clamp(this.aspect, 0.57, 16 / 9);
     this.cam.left = -this.span / 2;
     this.cam.right = this.span / 2;
     this.cam.updateProjectionMatrix();
@@ -136,6 +136,8 @@ export class Stage {
     const t = this.theme;
     const files = new Set([
       t.background,
+      ...(t.cabin ? [t.cabin] : []),
+      ...t.landings.map((l) => l.image),
       t.button,
       t.barrier,
       ...Object.values(t.attacks).map((a) => a.image),
@@ -270,7 +272,41 @@ export class Stage {
     }
     this.point.position.set(-0.34, 0.3, 1.75);
     this.point.intensity = 2 * p.light.value;
-    this.plane("hall", s.background, 0, 0.5, 16 / 9, 1, 0);
+    const cabin = clamp(this.span * 1.79, 1.07, 2.19),
+      aperture = cabin * 0.488;
+    const travel =
+      run.failed || !run.entry.actors.length
+        ? 0
+        : clamp(((now - run.end) / run.speed - 0.58) / (run.gap - 0.58));
+    const room = s.landings[run.room],
+      roomWidth = Math.max(0.795, aperture * 1.04);
+    const hall = this.plane(
+      "hall",
+      room?.image ?? s.background,
+      0,
+      room?.image ? 0.52 : 0.5,
+      room ? roomWidth : 16 / 9,
+      room ? 0.789 : 1,
+      0,
+      1 - clamp(travel * 2.2),
+    );
+    if (!reduced && room) hall.position.y += travel * travel * 1.35;
+    if (travel > 0 && s.cabin) {
+      // The next landing rises into view behind the closed lattice.
+      const next = s.landings[run.nextRoom ?? run.room];
+      const lift = clamp((travel - 0.52) / 0.48);
+      if (next && run.nextRoom !== undefined)
+        this.plane(
+          "next",
+          next.image,
+          0,
+          0.52 + (reduced ? 0 : 0.8 * (1 - lift) ** 2),
+          roomWidth,
+          0.789,
+          0,
+          lift,
+        );
+    }
     this.sparks.position.set(
       Math.sin(t * 0.19) * 0.03,
       Math.cos(t * 0.13) * 0.12,
@@ -310,16 +346,27 @@ export class Stage {
           ? 0
           : Math.sin((pos.phase * clip.fps * Math.PI) / 2);
       const h =
-        0.66 *
+        0.685 *
         depth *
         data.height *
         (1 + 0.006 * Math.sin(t * 3) + wave * wave * 0.012);
+      const side = a.origin === "left" ? -1 : a.origin === "right" ? 1 : 0;
+      const entry =
+        side *
+        (1 - clamp(pos.elapsed / Math.min(0.61, a.duration * 0.49))) ** 1.42;
+      const drop =
+        a.origin === "ceiling" ? 1 - clamp((pos.u - 0.49) / 0.28) ** 2 : 0;
       const x =
         (pos.x * run.flip + wave * 0.009) * depth +
-        (!a.danger ? escape * escape * 0.46 * (pos.x < 0 ? -1 : 1) : 0);
-      const foot = 0.474 + (s.threshold - 0.397) * depth;
+        entry * aperture * 0.59 * run.flip +
+        (!a.danger
+          ? escape * escape * 0.5 * (pos.x * run.flip < 0 ? -1 : 1)
+          : 0);
+      const foot = s.cabin
+        ? 0.54 + (s.threshold - 0.54) * depth
+        : 0.474 + (s.threshold - 0.397) * depth;
       const order = 3 + j * 1.7;
-      const opacity = clamp(pos.elapsed * 3) * (1 - escape);
+      const opacity = clamp(pos.elapsed * (side ? 16 : 5)) * (1 - escape);
       this.plane(
         "shade" + i,
         "@",
@@ -328,7 +375,7 @@ export class Stage {
         h * 0.78,
         h * 0.106,
         order - 0.1,
-        opacity * 0.96,
+        opacity * 0.96 * (1 - drop),
         0x000000,
       );
       if (data.kind === "glb") {
@@ -352,48 +399,22 @@ export class Stage {
           "actor" + i,
           data.src,
           x,
-          foot - h / 2,
+          (foot - h / 2) * (1 - drop) + (0.132 + h / 2) * drop,
           h * ratio * clamp(this.span / this.aspect, 1, 1.35),
           h,
           order,
           opacity,
         );
+        m.rotation.z = drop * Math.PI * run.flip + entry * 0.19 * run.flip;
+        if (side) m.scale.x *= run.flip * side * (1 - 0.23 * Math.abs(entry));
         const tx = m.material.map!;
         tx.repeat.set(1 / data.columns, 1 / data.rows);
         tx.offset.set(
           (frame % data.columns) / data.columns,
           1 - (1 + Math.floor(frame / data.columns)) / data.rows,
         );
-        const bright = 0.36 + depth * 0.89 + 0.12 * Math.sin(depth * 24);
+        const bright = 0.51 + depth * 0.69 + 0.12 * Math.sin(depth * 24);
         m.material.color.setRGB(bright, bright * 0.95, bright * 0.94);
-      }
-      if (a.danger && pos.reveal) {
-        const [y, spread] = data.eyes;
-        for (const dir of [-1, 1]) {
-          const eye = this.plane(
-            "eye" + i + dir,
-            "@",
-            x + h * spread * dir * clamp(this.span / this.aspect, 1, 1.35),
-            foot - h * (1 - y),
-            Math.max(h * 0.1, 0.022),
-            Math.max(h * 0.065, 0.018),
-            order + 0.1,
-            opacity,
-            0xff2015,
-          );
-          eye.material.blending = T.AdditiveBlending;
-          this.plane(
-            "pupil" + i + dir,
-            "@",
-            eye.position.x,
-            foot - h * (1 - y),
-            Math.max(h * 0.05, 0.012),
-            Math.max(h * 0.04, 0.012),
-            order + 0.2,
-            opacity,
-            0xffedd3,
-          );
-        }
       }
     });
     const flutter = run.cues.find(
@@ -439,56 +460,62 @@ export class Stage {
       }
     }
     const gate = run.barrier;
-    if (gate > 0) {
+    if (s.cabin) {
       const hit = run.results.filter((r) => r.outcome === "repelled").at(-1);
-      const since = hit ? (now - hit.at) / run.speed : Infinity;
-      const kick = since < 0.37 && !reduced ? Math.exp(-9 * since) : 0;
-      const grille = this.plane(
-        "gate",
-        s.barrier,
-        0,
-        gate * (s.threshold + 0.007) - (s.threshold + 0.034) / 2,
-        0.77,
-        s.threshold + 0.034,
-        19,
-        1,
-        0xc8b3ad,
-      );
-      if (kick) {
-        grille.position.x += kick * 0.012 * Math.sin(129 * since);
-        grille.position.y += kick * 0.006 * Math.sin(107 * since);
-        grille.material.color.multiplyScalar(1 + 0.52 * kick);
+      const since = hit ? (now - hit.at) / run.speed : 10;
+      const kick = since < 0.42 && !reduced ? Math.exp(-8 * since) : 0;
+      const width = aperture * 0.505 * (0.028 + 0.972 * gate);
+      for (const dir of [-1, 1]) {
+        const mesh = this.plane(
+          "gate" + dir,
+          s.barrier,
+          dir * (aperture / 2 - width / 2) +
+            kick * 0.012 * Math.sin(137 * (since || 0)),
+          0.52 + kick * 0.008 * Math.sin(105 * since || 0),
+          width,
+          0.797,
+          19,
+          1,
+          0xb0a798,
+        );
+        mesh.material.map!.repeat.x = 0.5;
+        mesh.material.map!.offset.x = dir > 0 ? 0.5 : 0;
+        if (kick) mesh.material.color.multiplyScalar(1 + kick * 0.6);
       }
-    }
-    const counter = this.plane(
-      "counter",
-      s.background,
-      0,
-      (1 + s.threshold) / 2,
-      16 / 9,
-      1 - s.threshold,
-      20,
-    );
-    counter.material.map!.repeat.y = 1 - s.threshold;
-    const phone = run.cues.find(
-      (c) => c.effect === "phone" && now - c.at < c.duration,
-    );
-    if (phone && !reduced && s.phone) {
-      const [x, y, w, h] = s.phone;
-      const phoneLayer = this.plane(
-        "receiver",
-        s.background,
-        x + 0.003 * Math.sin(94 * now),
-        y + 0.003 * Math.cos(71 * now),
-        w,
-        h,
+      this.plane("cabin", s.cabin, 0, 0.5, cabin, 1, 20);
+      const light = this.plane(
+        "dial",
+        "@",
+        0,
+        0.058,
+        0.25,
+        0.16,
         21,
+        0.17 + 0.23 * travel,
+        0xff9c38,
       );
-      phoneLayer.material.map!.repeat.set((w * 9) / 16, h);
-      phoneLayer.material.map!.offset.set(
-        0.5 + ((x - w / 2) * 9) / 16,
-        1 - y - h / 2,
+      light.material.blending = T.AdditiveBlending;
+    } else {
+      if (gate > 0)
+        this.plane(
+          "gate",
+          s.barrier,
+          0,
+          gate * (s.threshold + 0.007) - (s.threshold + 0.034) / 2,
+          0.77,
+          s.threshold + 0.034,
+          19,
+        );
+      const counter = this.plane(
+        "counter",
+        s.background,
+        0,
+        (1 + s.threshold) / 2,
+        16 / 9,
+        1 - s.threshold,
+        20,
       );
+      counter.material.map!.repeat.y = 1 - s.threshold;
     }
     if (death >= 0 && run.failed) {
       const a = s.attacks[run.failed.a.attack],

@@ -16,6 +16,9 @@ describe("Hotel Vesper", () => {
   it("ships every required asset", () => {
     for (const file of [
       hotel.ambient,
+      hotel.bank!.file,
+      hotel.cabin!,
+      ...hotel.landings.map((l) => l.image),
       hotel.background,
       hotel.barrier,
       hotel.button,
@@ -62,7 +65,7 @@ describe("Hotel Vesper", () => {
       for (const a of e.actors)
         if (a.danger)
           expect(
-            ((1 - a.reveal) * a.duration) / (1.32 * e.speed) - shut,
+            ((1 - a.reveal) * a.duration) / (1.03 * e.speed) - shut,
           ).toBeGreaterThan(0.35);
   });
   it("records the correct first failure under an arbitrarily slow frame", () => {
@@ -96,6 +99,52 @@ describe("Hotel Vesper", () => {
       });
       expect(() => parse(t)).toThrow();
     }
+  });
+  it("keeps the service lift on a hotel route with a fair, tightening window", () => {
+    const counts = new Set<number>();
+    for (let seed = 0; seed < 150; seed++) {
+      const n = new Night(hotel, seed);
+      expect(n.plan).toHaveLength(25);
+      expect(new Set(n.plan.map((p) => p.room)).size).toBe(25);
+      expect(n.plan.map((p) => hotel.landings[p.room].zone)).toEqual(
+        hotel.route,
+      );
+      expect(hotel.landings[n.plan[24].room].name).toBe("Grand Lobby");
+      expect(
+        n.plan.some((p) =>
+          p.e.actors.some(
+            (a) => a.danger && ["left", "right"].includes(a.origin ?? ""),
+          ),
+        ),
+      ).toBe(true);
+      counts.add(n.manifest);
+      expect(n.manifest).toBeGreaterThanOrEqual(12);
+      expect(n.manifest).toBeLessThanOrEqual(18);
+      const duration = n.plan.reduce(
+        (sum, p) => sum + length(p.e) / p.speed + p.gap,
+        0,
+      );
+      expect(duration).toBeGreaterThan(180);
+      expect(duration).toBeLessThan(240);
+      for (const p of n.plan.slice(-5)) {
+        const window = tapWindow({ ...p.e, speed: p.speed });
+        if (window) expect(window.seconds).toBeLessThan(0.64);
+      }
+    }
+    expect(counts.size).toBeGreaterThan(4);
+  });
+  it("unlocks another descent and reproduces it", () => {
+    const n = new Night(hotel, 33, true);
+    let t = 0;
+    for (let i = 0; i < 55; i++) {
+      const { e, speed, gap } = n.plan[i];
+      const w = tapWindow({ ...e, speed });
+      if (w) n.tap(t + (w.start + w.end) / 2 / speed);
+      t += length(e) / speed + gap;
+      n.update(t + 0.001);
+    }
+    expect(n.index).toBe(55);
+    expect(replay(hotel, n.tape, t + 0.001).index).toBe(55);
   });
   it("has distinct, weighted schedules", () => {
     const seeds = new Set(

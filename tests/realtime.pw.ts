@@ -3,7 +3,7 @@ import { hotel } from "../src/hotel";
 import { length, schedule, tapWindow } from "../src/engine";
 test("wall-clock mobile campaign", async ({ browser }) => {
   test.skip(!process.env.REAL_TIME, "Opt in to a full real-time session");
-  test.setTimeout(140000);
+  test.setTimeout(260000);
   const page = await browser.newPage({
     hasTouch: true,
     isMobile: true,

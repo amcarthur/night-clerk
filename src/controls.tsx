@@ -400,12 +400,19 @@ export function ThemePanel({
       </Group>
       <Group name="Environment">
         <Field
-          label="Desk edge"
+          label="Threshold"
           min={0.45}
           max={0.95}
           value={t.threshold}
           change={(threshold) => patch({ threshold })}
         />
+        {t.cabin && (
+          <Text
+            label="Cabin"
+            value={t.cabin}
+            change={(cabin) => patch({ cabin })}
+          />
+        )}
         {(["background", "barrier", "button"] as const).map((k) => (
           <Text
             key={k}
