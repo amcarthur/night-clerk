@@ -25,7 +25,9 @@ export const assetSchema = z.object({
   kind: z.enum(["sprite", "glb"]),
   columns: z.int().min(1).max(64),
   rows: z.int().min(1).max(64),
-  clips: z.record(id, clip),
+  clips: z
+    .record(id, clip)
+    .refine((v) => Object.keys(v).length > 0, "At least one clip is required"),
   eyes: z.tuple([ratio, ratio]),
   height: z.number().min(0.1).max(3),
 });
@@ -41,7 +43,7 @@ const actor = z
     asset: id,
     mask: id.optional(),
     danger: z.boolean(),
-    start: z.number().min(0),
+    start: z.number().min(0).max(60),
     duration: z.number().min(0.6).max(60),
     distance: z.number().min(1.1).max(40),
     rate: z.number().min(0).max(10),
