@@ -28,6 +28,8 @@ export function Preview(props: Props) {
   const fingerprint = JSON.stringify([
     theme.background,
     theme.cabin,
+    theme.shaft,
+    theme.fascia,
     theme.dial,
     theme.detail,
     theme.landings.map((l) => l.image),

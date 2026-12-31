@@ -132,7 +132,7 @@ function App() {
     trackEnd +
     Math.max(
       (slotPlan?.gap ?? 2.1) * pace,
-      ...e.actors.map((a) =>
+      ...preview.actors.map((a) =>
         a.danger ? theme.attacks[a.attack].duration * pace : 0.6,
       ),
     ) +
@@ -830,7 +830,12 @@ function App() {
                 }
               >
                 <Select
-                  label="Asset"
+                  label={
+                    preview.actors[actor] &&
+                    preview.actors[actor].asset !== a.asset
+                      ? `Asset (this shift uses ${preview.actors[actor].asset})`
+                      : "Asset"
+                  }
                   value={a.asset}
                   items={names}
                   change={swap}

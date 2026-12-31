@@ -129,3 +129,15 @@ Industrial boiler room, pressure hissing, continuous low generator rattle with r
 **jazz** · 15s
 
 Original ghostly instrumental 1970s hotel cocktail jazz. Very slow 65 bpm, distant detuned piano, brushed cymbals and upright bass playing a haunting unfinished little waltz through the wall with old record crackle and wow and flutter. No vocals.
+
+## Lift wall and trim
+
+Original artwork generated with the built-in image tool. Run `node tools/rooms.mjs` to pack WebP assets. The shaft is square and travels vertically between landing plates. The fascia is cropped into the extra space above and below the car on narrow displays. Keep lettering on the control panel separate from the artwork. Fraunces on the 1978 controls sits alongside Cinzel on the older hotel plaques and Cormorant Garamond on printed copy.
+
+**art/shaft.png**
+
+Create a square game environment texture as meticulously detailed 16-bit survival horror pixel art, low res deliberate square pixels and painterly color clusters. The INNER WALL of a haunted 1978 luxury hotel's elevator shaft seen extremely close from INSIDE the moving elevator, looking straight at the vertical wall parallel to the screen. Orthographic front view, no perspective. The entire square is filled with the wall between floors. Aged dark weathered blue-green concrete blocks, warm rusty horizontal riveted I-beams across at top and bottom, thick black bundled taut lift cables and bronze piping going VERTICALLY at left and right, a faded mustard diagonal hazard-stripe strip, dust, water damage, battered electrical junction box slightly left of center, glowing round caged industrial amber maintenance lamp just right of center with distinct pool of light on the wall. Very tactile and atmospheric. Creepy detail in the shadows. Everything flat against the wall, no doors, no foreground lattice, no grille, no viewpoint down or up the shaft, no visible floor or ceiling, no empty blackness, no people, no texts or UI. Seamless full bleed game art.
+
+**art/fascia.png**
+
+Wide landscape 3:1 texture. A single luxurious yet old dark reddish mahogany elevator control fascia for a 1978 art deco hotel. Flat front-on view exactly parallel, a horizontal rectangular decorative panel at midnight filling entire image. Beautiful dark inlaid walnut wood grain. Center 70 percent almost black uniform EMPTY smooth warm dark burgundy wood so game text can later be superimposed. Thin inset horizontal aged brass pinstripes across top and bottom, two exquisite symmetrical tiny tarnished art deco sunburst fan flourishes along far left and right edges, little slotted brass screws in corners only. Age scratches. Slight dim golden highlights. Restrained beautiful hand drawn 16 bit pixel art, painterly textured color clusters and dark shadow. Full bleed with no margins. NO controls, buttons, labels, lettering or symbols in the middle, no lights, no meters, no scenery or people.

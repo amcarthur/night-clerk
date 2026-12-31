@@ -13,7 +13,12 @@ export function random(seed: number) {
 }
 export const stops = 25;
 export const tier = (i: number) => (i < 2 ? 0 : 1 + Math.floor(i / 5));
-export function schedule(t: Theme, seed: number, cycle = 0) {
+export function schedule(
+  t: Theme,
+  seed: number,
+  cycle = 0,
+  preceding: Encounter[] = [],
+) {
   const rng = random(seed + cycle * 714367),
     used = new Set<Encounter>();
   function shuffle<T>(items: T[]) {
@@ -42,6 +47,37 @@ export function schedule(t: Theme, seed: number, cycle = 0) {
   const choices = quotas.flatMap((n) =>
     shuffle([0, 0, 1, n === 5 ? 2 : +(n >= 3), n >= 4 ? 2 : +(n >= 2)]),
   );
+  // Casting has its own random stream so changing a costume never moves a tap in a replay.
+  const cast = random((seed + cycle * 714367) ^ 0x9e3779b9);
+  const appearances = new Map<string, { count: number; last: number }>();
+  // Endless rides renew the quota, but a visitor still has to sit out the intervening floors.
+  preceding.forEach((e, i) => {
+    for (const a of e.actors)
+      if (a.danger)
+        appearances.set(a.attack, { count: 0, last: i - preceding.length });
+  });
+  function assign(a: Actor, stop: number) {
+    if (!a.danger) return a;
+    const rule = t.casting?.[a.attack],
+      prior = appearances.get(a.attack);
+    if (
+      rule &&
+      ((prior?.count ?? 0) >= rule.limit ||
+        (prior && stop - prior.last <= rule.spacing))
+    ) {
+      // Prefer a monster that has been out of sight for longer.
+      const options = rule.alternates.filter(
+        (v) => stop - (appearances.get(v.attack)?.last ?? -10) > 2,
+      );
+      const pool = options.length ? options : rule.alternates;
+      a = { ...a, ...pool[Math.floor(cast() * pool.length)] };
+    }
+    appearances.set(a.attack, {
+      count: (appearances.get(a.attack)?.count ?? 0) + 1,
+      last: stop,
+    });
+    return a;
+  }
   const previous: string[] = [];
   return Array.from({ length: stops }, (_, i) => {
     const level = cycle ? 5 : tier(i);
@@ -57,18 +93,20 @@ export function schedule(t: Theme, seed: number, cycle = 0) {
     let ticket = rng() * set.reduce((n, e) => n + e.weight, 0);
     const source = set.find((e) => (ticket -= e.weight) <= 0) ?? set[0];
     used.add(source);
-    const e = source.actors.some((a) => a.returnGuest)
-      ? {
-          ...source,
-          actors: source.actors.map((a) => {
-            if (!a.returnGuest) return a;
-            const masks = previous.filter((k) =>
-              a.path.every((p) => Object.hasOwn(t.assets[k].clips, p.clip)),
-            );
-            return { ...a, mask: masks.at(-1) ?? a.mask };
-          }),
-        }
-      : source;
+    const e =
+      t.casting || source.actors.some((a) => a.returnGuest)
+        ? {
+            ...source,
+            actors: source.actors.map((original) => {
+              const a = assign(original, i);
+              if (!a.returnGuest) return a;
+              const masks = previous.filter((k) =>
+                a.path.every((p) => Object.hasOwn(t.assets[k].clips, p.clip)),
+              );
+              return { ...a, mask: masks.at(-1) ?? a.mask };
+            }),
+          }
+        : source;
     for (const a of e.actors
       .filter((a) => !a.danger)
       .sort((a, b) => a.start + a.duration - b.start - b.duration))
@@ -250,21 +288,28 @@ export class Night {
   next(opening = 0) {
     if (this.endless && this.index === this.plan.length - 1)
       this.plan.push(
-        ...schedule(this.theme, this.tape.seed, this.plan.length / stops),
+        ...schedule(
+          this.theme,
+          this.tape.seed,
+          this.plan.length / stops,
+          this.plan.slice(-stops).map((p) => p.e),
+        ),
       );
     const p = this.plan[this.index];
     const guest = this.lastGuest;
     const e = p.source.actors.some((a) => a.returnGuest)
       ? {
-          ...p.source,
-          actors: p.source.actors.map((a) =>
+          ...p.e,
+          actors: p.e.actors.map((a, index) =>
             a.returnGuest &&
             guest &&
             a.path.every((step) =>
               Object.hasOwn(this.theme.assets[guest].clips, step.clip),
             )
               ? { ...a, mask: guest }
-              : a,
+              : a.returnGuest
+                ? { ...a, mask: p.source.actors[index].mask }
+                : a,
           ),
         }
       : p.e;

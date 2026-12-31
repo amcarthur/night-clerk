@@ -137,6 +137,8 @@ export const themeSchema = z
     date: z.string().max(40),
     background: path,
     cabin: path.optional(),
+    shaft: path.optional(),
+    fascia: path.optional(),
     detail: z.record(z.string(), path).optional(),
     dial: z.boolean().optional(),
     route: z.array(z.number().int().min(0).max(24)).length(25).optional(),
@@ -205,6 +207,16 @@ export const themeSchema = z
     sounds: z.partialRecord(z.enum(effects), path),
     assets: z.record(id, assetSchema),
     attacks: z.record(id, attack),
+    casting: z
+      .record(
+        id,
+        z.object({
+          limit: z.int().min(0).max(25),
+          spacing: z.int().min(0).max(24),
+          alternates: z.array(z.object({ asset: id, attack: id })).min(1),
+        }),
+      )
+      .optional(),
     encounters: z.array(entry).min(1).max(500),
   })
   .superRefine((t, c) => {
@@ -226,11 +238,30 @@ export const themeSchema = z
       for (const clip of Object.values(a.clips))
         if (clip.frames.some((f) => f >= a.columns * a.rows))
           bad(n + ": frame outside atlas");
+    for (const [key, rule] of Object.entries(t.casting ?? {})) {
+      if (!Object.hasOwn(t.attacks, key)) bad("Unknown casting group " + key);
+      for (const alt of rule.alternates) {
+        if (
+          !Object.hasOwn(t.assets, alt.asset) ||
+          !Object.hasOwn(t.attacks, alt.attack)
+        )
+          bad("Unknown alternate " + alt.asset + " / " + alt.attack);
+        if (Object.hasOwn(t.casting!, alt.attack))
+          bad("Alternate must have an unrestricted attack");
+      }
+    }
     for (const e of t.encounters)
       for (const a of e.actors) {
         if (!Object.hasOwn(t.attacks, a.attack))
           bad(e.name + ": unknown attack " + a.attack);
-        for (const key of [a.asset, ...(a.mask ? [a.mask] : [])]) {
+        const alternates = a.danger
+          ? (t.casting?.[a.attack]?.alternates ?? [])
+          : [];
+        for (const key of [
+          a.asset,
+          ...(a.mask ? [a.mask] : []),
+          ...alternates.map((v) => v.asset),
+        ]) {
           if (!Object.hasOwn(t.assets, key)) {
             bad(e.name + ": missing asset " + key);
             continue;

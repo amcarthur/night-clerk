@@ -60,10 +60,17 @@ test("mobile tap, rotate and touch release", async ({ browser }) => {
   await expect(p.locator("#tip")).toHaveText("Held back");
   await p.clock.fastForward(Math.round(first.gap * 1000 + 500));
   await expect(p.locator("#label")).toHaveText("Close");
+  await p.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+  await p.clock.fastForward(15000);
+  await p.evaluate(() => window.dispatchEvent(new Event("pageshow")));
+  await expect(p.locator("#label")).toHaveText("Resume");
+  await p.tap("#bell");
+  await expect(p.locator("#label")).toHaveText("Close");
+  await expect(p.locator("#clock")).toHaveText("Floor 24");
   // A touch can leave :hover on the button until the next interaction.
   await expect(p.locator("#label")).toHaveCSS(
     "background-image",
-    /rgb\(255, 242, 187\)/,
+    /rgb\(245, 231, 196\)/,
   );
   for (const [width, height] of [
     [320, 568],
@@ -72,6 +79,17 @@ test("mobile tap, rotate and touch release", async ({ browser }) => {
     [1280, 720],
   ]) {
     await p.setViewportSize({ width, height });
+    await expect
+      .poll(() =>
+        p
+          .locator("#scene")
+          .evaluate((node: HTMLCanvasElement) =>
+            Math.abs(
+              node.width / node.height - node.clientWidth / node.clientHeight,
+            ),
+          ),
+      )
+      .toBeLessThan(0.003);
     const rect = await p.locator("#bell").boundingBox();
     expect(rect!.y + rect!.height).toBeLessThanOrEqual(height);
     expect(rect!.x).toBeGreaterThan(0);
@@ -175,4 +193,94 @@ test("desktop uses detailed plates and falls back to the compact plate", async (
   await ready(page, 82);
   await Promise.all([sprite, fallback]);
   await expect(page.locator("#scene")).toHaveAttribute("height", "900");
+});
+
+test("mobile return reconnects the sound output without triggering the gate", async ({
+  browser,
+}) => {
+  const p = await browser.newPage({
+    isMobile: true,
+    hasTouch: true,
+    viewport: { width: 390, height: 844 },
+  });
+  await p.addInitScript(() => {
+    if (!window.AudioContext) return;
+    const outputs: AnalyserNode[] = [];
+    const original = AudioContext.prototype.createDynamicsCompressor;
+    AudioContext.prototype.createDynamicsCompressor = function () {
+      const node = original.call(this);
+      const meter = this.createAnalyser();
+      node.connect(meter);
+      outputs.push(meter);
+      return node;
+    };
+    Object.assign(window, {
+      output: () => {
+        const meter = outputs.at(-1);
+        const data = new Float32Array(2048);
+        meter?.getFloatTimeDomainData(data);
+        return {
+          contexts: outputs.length,
+          state: meter?.context.state,
+          first: outputs[0]?.context.state,
+          audible: data.some((v) => Math.abs(v) > 0.00001),
+        };
+      },
+    });
+  });
+  const output = () =>
+    p.evaluate(() =>
+      (
+        window as Window &
+          typeof globalThis & {
+            output: () => {
+              contexts: number;
+              state: string;
+              first: string;
+              audible: boolean;
+            };
+          }
+      ).output(),
+    );
+  await p.clock.install();
+  await ready(p, 82);
+  test.skip(
+    !(await p.evaluate(() => !!window.AudioContext)),
+    "Browser has no Web Audio API",
+  );
+  await p.tap("#bell");
+  await expect.poll(output).toMatchObject({ contexts: 1, audible: true });
+  await p.evaluate(() => {
+    window.dispatchEvent(new Event("pagehide"));
+    window.dispatchEvent(new Event("pagehide"));
+  });
+  await p.clock.fastForward(30000);
+  await p.evaluate(() => window.dispatchEvent(new Event("pageshow")));
+  await expect(p.locator("#label")).toHaveText("Resume");
+  await p.clock.fastForward(8000);
+  await p.tap("#bell");
+  await expect(p.locator("#label")).toHaveText("Close");
+  await expect.poll(output).toMatchObject({
+    contexts: 2,
+    first: "closed",
+    state: "running",
+    audible: true,
+  });
+  await expect(p.locator("#clock")).toHaveText("Floor 25");
+  await p.tap("#sound");
+  await p.evaluate(() => {
+    let hidden = true;
+    Object.defineProperty(document, "hidden", { get: () => hidden });
+    document.dispatchEvent(new Event("visibilitychange"));
+    hidden = false;
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await p.tap("#bell");
+  await expect(p.locator("#sound")).toHaveClass(/muted/);
+  await expect.poll(output).toMatchObject({ contexts: 3, audible: false });
+  await p.tap("#sound");
+  await expect.poll(output).toMatchObject({ contexts: 3, audible: true });
+  await p.tap("#bell");
+  await expect(p.locator("#label")).toHaveText("Locked");
+  await p.close();
 });

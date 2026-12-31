@@ -205,6 +205,7 @@ function portal(i: number) {
 const detailFiles = [
   ...zones.flat().map(([i]) => "landing" + i),
   "cabin",
+  "shaft",
   "liftgate",
   "grin",
   "veil",
@@ -231,8 +232,8 @@ const route = [1, 3, 9, 1, 3, 2, 4, 1, 1].flatMap((count, zone) =>
 );
 // Seconds of headroom after identity and the last boarding, before travel time is deducted.
 const tiers = [
-  ["Penthouse", 0.79, "ada", "porter", "finn", "veilwalk"],
-  ["Suites", 0.69, "iris", "porterrun", "june", "long"],
+  ["Penthouse", 0.79, "ada", "long", "finn", "veilwalk"],
+  ["Suites", 0.69, "iris", "porter", "june", "long"],
   ["Guests", 0.62, "otis", "long", "ada", "nestwalk"],
   ["Staff", 0.565, "june", "nestwalk", "iris", "lamp"],
   ["Service", 0.515, "ada", "lamp", "otis", "porterrun"],
@@ -285,7 +286,10 @@ function chapter(
   }
   const hinge = (a: Actor) =>
     cue(a.start - 0.22, "hinge", 0.5, a.origin === "left" ? -0.9 : 0.9, 0.71);
-  const door = side("porterrun", 0.115);
+  const door = side(
+    ["nestwalk", "veilwalk", "lamp", "porterrun", "long", "nestwalk"][level],
+    0.115,
+  );
   const breakIn = side(hunter, -0.09, impact, true, margin + 0.07);
   const runner = side(
     "finnrun",
@@ -396,7 +400,7 @@ function chapter(
       [
         save(),
         save(second, 0.134, board - 0.72, 0.12),
-        charge("porterrun", 0, "otis", impact, margin, 0.8),
+        charge(shadow, 0, "otis", impact, margin, 0.8),
       ],
       [cue(1.1, "clock"), jitter],
     ),
@@ -420,6 +424,8 @@ export const hotel: Theme = parse({
   date: "October 31, 1978",
   background: "landing0.webp",
   cabin: "cabin.webp",
+  shaft: "shaft.webp",
+  fascia: "fascia.webp",
   detail: Object.fromEntries(
     detailFiles.map((k) => [k + ".webp", "detail/" + k + ".webp"]),
   ),
@@ -571,6 +577,18 @@ export const hotel: Theme = parse({
       duration: 1.65,
       cue: "strike",
       line: "The bellhop kept a key to every room.",
+    },
+  },
+  casting: {
+    grin: {
+      limit: 3,
+      spacing: 5,
+      alternates: [
+        { asset: "lamp", attack: "light" },
+        { asset: "long", attack: "button" },
+        { asset: "veilwalk", attack: "veil" },
+        { asset: "nestwalk", attack: "nest" },
+      ],
     },
   },
   encounters: tiers.flatMap(chapter),

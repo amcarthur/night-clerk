@@ -37,6 +37,13 @@ The 25-stop version supersedes the desk prototype. Release art comes from 30 lan
 - [x] Draw, pack and review the sprinter's four-pose reach at impact.
 - [x] Replace the separate claw with the actual fingers of the sprinter. Keep the wrist behind the grille, use the same texture and lighting on both sides, and check side approaches in portrait.
 
+## Mobile return and lift revision
+- [x] Preserve square proportions on tall phones. Finish the exposed lift panels and join landings with a moving shaft wall.
+- [x] Compare casting across 1,500 seeds. Space out both bellhop variants without changing the tap timeline.
+- [x] Freeze mobile play on backgrounding and reconnect audio on Resume. Preserve mute and decoded samples.
+- [x] Replace the electronic display with vintage serif lettering, enamel controls and brass trim.
+- [x] Exercise rotation, lifecycle and audio recovery in browser tests. Verify the real-time portrait shift at the new render size. See docs/QA.md for device limitations.
+
 
 
 

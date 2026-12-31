@@ -8,6 +8,8 @@ October 31, 1978. The fire alarm at the Hotel Vesper has been ringing for seven 
 
 Start on the roof and bring the living to the lobby. Wait for the guests to board, then **tap Close** or press **Space** before anything else gets in. The grille stays latched through impact and reopens at the next floor. Leave it open on safe stops. Two guests left behind or one monster through the gate ends the shift.
 
+On phones, switching apps pauses an active shift. Tap **Resume** to reconnect the sound and continue from the same moment. That tap leaves the gate alone.
+
 A descent visits 25 different landings and has 12–18 guests to save. Watch the side doors, the ceiling and anyone you recognize. The hotel can borrow faces. Reach the lobby to unlock endless shifts on this browser. Expect sudden sounds, flickering lights, disturbing imagery and jump scares.
 
 **Copy challenge** shares a seed. **Copy replay** adds your tap times so a viewer can watch your run after pressing play. No video, microphone, webcam or account is involved. Both links depend on the same game version and content order.

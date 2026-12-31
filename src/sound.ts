@@ -10,18 +10,56 @@ export class Sound {
   last?: EncounterRun;
   since = -1;
   constructor(public theme: Theme) {}
-  unlock() {
-    if (this.ctx) {
-      void this.ctx.resume().catch(() => {});
-      return;
-    }
-    if (!window.AudioContext) return;
-    try {
-      this.ctx = new AudioContext();
-    } catch {
-      return;
-    }
+  private paused = false;
+  private resumePending = false;
+  pause() {
+    this.paused = true;
     const c = this.ctx;
+    if (c && c.state !== "closed") void c.suspend().catch(() => {});
+  }
+  restore(fresh = false) {
+    this.paused = false;
+    if (fresh || this.ctx?.state === "closed") {
+      this.unlock(true);
+      return;
+    }
+    this.resume();
+  }
+  // A resume request outside a gesture can stay pending on mobile. Never
+  // block another attempt inside touchend while waiting for its promise.
+  private resume() {
+    const c = this.ctx;
+    if (!c || this.paused || document.hidden || c.state === "closed") return;
+    this.resumePending = true;
+    void c
+      .resume()
+      .catch(() => {})
+      .finally(() => {
+        if (c === this.ctx) this.resumePending = false;
+      });
+  }
+  unlock(fresh = false) {
+    if (this.paused || !window.AudioContext) return;
+    const old = this.ctx;
+    if (old && !fresh && old.state !== "closed") {
+      if (old.state !== "running") this.resume();
+      return;
+    }
+    let c: AudioContext;
+    try {
+      c = new AudioContext();
+    } catch {
+      this.resume();
+      return;
+    }
+    this.close();
+    this.ctx = c;
+    this.resumePending = false;
+    c.onstatechange = () => {
+      if (c === this.ctx && c.state !== "running" && !this.resumePending)
+        this.resume();
+    };
+    if (c.state !== "running") this.resume();
     this.master = c.createGain();
     this.master.gain.value = this.muted ? 0 : this.theme.volume;
     this.master.connect(c.createDynamicsCompressor()).connect(c.destination);
@@ -33,22 +71,28 @@ export class Sound {
       ambient: this.theme.ambient,
       ...(this.theme.bank ? { bank: this.theme.bank.file } : {}),
     })) {
+      const attach = (b: AudioBuffer) => {
+        if (c !== this.ctx || c.state === "closed") return;
+        this.samples.set(name, b);
+        if (name === "bank" && this.last && (fresh || this.last.time < 2))
+          this.landing(this.last);
+        if (name === "ambient") {
+          const src = c.createBufferSource();
+          src.buffer = b;
+          src.loop = true;
+          src.connect(this.master!);
+          src.start();
+        }
+      };
+      const cached = this.samples.get(name);
+      if (cached) {
+        attach(cached);
+        continue;
+      }
       fetch(assetUrl(file))
         .then((r) => r.arrayBuffer())
         .then((b) => c.decodeAudioData(b))
-        .then((b) => {
-          if (c.state === "closed") return;
-          this.samples.set(name, b);
-          if (name === "bank" && this.last && this.last.time < 2)
-            this.landing(this.last);
-          if (name === "ambient") {
-            const src = c.createBufferSource();
-            src.buffer = b;
-            src.loop = true;
-            src.connect(this.master!);
-            src.start();
-          }
-        })
+        .then(attach)
         .catch(() => console.warn("Could not decode " + name));
     }
   }
@@ -63,11 +107,12 @@ export class Sound {
   }
   landing(r: EncounterRun) {
     const tone = this.theme.landings[r.room]?.ambience;
-    if (tone) this.play(tone, 0.53, 0, 1, r.end / r.speed);
+    if (tone && r.end > r.time)
+      this.play(tone, 0.53, 0, 1, (r.end - r.time) / r.speed);
   }
   play(name: Effect, level = 1, pan = 0, rate = 1, duration = 0) {
     const c = this.ctx;
-    if (!c || this.muted || c.state === "closed") return;
+    if (!c || this.paused || this.muted || c.state === "closed") return;
     const out = c.createStereoPanner();
     out.pan.value = clamp(pan, -1, 1);
     out.connect(this.master!);
@@ -260,6 +305,11 @@ export class Sound {
     this.since = r.time;
   }
   close() {
-    void this.ctx?.close();
+    const c = this.ctx;
+    if (!c) return;
+    this.ctx = undefined;
+    c.onstatechange = null;
+    this.master?.disconnect();
+    if (c.state !== "closed") void c.close().catch(() => {});
   }
 }

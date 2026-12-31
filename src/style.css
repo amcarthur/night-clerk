@@ -1,5 +1,11 @@
 @import "@fontsource/cinzel/latin-600.css";
-@import "@fontsource/ibm-plex-mono/latin-500.css";
+@font-face {
+  font-family: Ledger;
+  src: url("@fontsource-variable/fraunces/files/fraunces-latin-full-normal.woff2")
+    format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
 @font-face {
   font-family: Book;
   src: url("@fontsource-variable/cormorant-garamond/files/cormorant-garamond-latin-wght-normal.woff2");
@@ -18,8 +24,10 @@ body {
   user-select: none;
   -webkit-user-select: none;
   font:
-    500 14px "IBM Plex Mono",
-    monospace;
+    550 14px Ledger,
+    Georgia,
+    serif;
+  font-variation-settings: "SOFT" 42;
 }
 body {
   display: grid;
@@ -39,8 +47,8 @@ button:focus-visible {
 }
 #game {
   position: relative;
-  width: min(100%, 210dvh);
-  height: 100%;
+  width: min(100%, 197dvh);
+  height: 100dvh;
   overflow: hidden;
   text-align: center;
   --gold: #ffd487;
@@ -87,8 +95,9 @@ header {
 #badge i {
   width: 7px;
   height: 7px;
-  background: #ed5b3a;
-  box-shadow: 0 0 10px #ff3409;
+  background: #bd8948;
+  border: 1px solid #e4ba74;
+  transform: rotate(45deg);
   display: inline-block;
 }
 nav {
@@ -402,7 +411,7 @@ h2 {
 }
 .actions button {
   border-bottom: 1px solid #b37342;
-  font-size: var(--small);
+  font-size: clamp(12px, 1.8dvh, 19px);
   padding: 10px;
 }
 #failure {
@@ -518,11 +527,11 @@ h2 {
   display: none;
 }
 #game #bell {
-  bottom: max(4.6%, env(safe-area-inset-bottom));
+  bottom: max(4.6%, calc(env(safe-area-inset-bottom) + 24px));
   padding: 0;
 }
 #game .plate {
-  min-width: min(72vw, 34dvh);
+  min-width: min(72vw, max(180px, 34dvh));
   border-radius: 6px;
   padding: 5px;
 }
@@ -531,19 +540,27 @@ h2 {
   border-radius: 4px;
 }
 [data-state="play"] .plate #label {
-  font-family: "IBM Plex Mono", monospace;
+  font-family: Ledger, Georgia, serif;
+  font-weight: 680;
+  font-size: clamp(16px, 2.65dvh, 30px);
+  letter-spacing: 0.105em;
   color: #311808;
-  background: linear-gradient(#ffd47d, #fff2bb 45%, #f5c074);
+  background: linear-gradient(#f0deae, #f5e7c4 36%, #d5b783);
   text-shadow: 0 1px #fff8;
   box-shadow:
     inset 0 0 0 2px #301509,
-    inset 0 0 0 4px #ffeab9,
-    0 0 22px #ff941066;
+    inset 0 0 0 3px #fff4d8,
+    inset 0 0 0 5px #b08950,
+    inset 0 0 0 6px #f6dfb2;
 }
 [data-state="play"] #bell.down .plate #label {
   color: #ffe2ae;
-  background: linear-gradient(#62221a, #872a1e);
-  text-shadow: 0 0 7px #f50;
+  background: linear-gradient(#49121b, #69252a);
+  text-shadow: 0 2px #2e0b06;
+  box-shadow:
+    inset 0 0 0 2px #220d08,
+    inset 0 0 0 3px #b79255,
+    inset 0 4px 6px #300a08;
 }
 [data-state="play"] #bell:not(.down) #label:before {
   content: "";
@@ -573,7 +590,7 @@ h2 {
   top: 16%;
 }
 #game #status {
-  left: 3vw;
+  left: max(3vw, env(safe-area-inset-left));
   transform: none;
   justify-content: flex-start;
   width: auto;
@@ -581,16 +598,20 @@ h2 {
   top: max(3dvh, env(safe-area-inset-top));
   height: clamp(36px, 5dvh, 50px);
   padding: 0 1em;
-  background: #090508d9;
-  border: 1px solid #a06e39;
+  background: linear-gradient(#35201a, #1e0e0e 50%, #2d1815);
+  border: 1px solid #bf9155;
+  text-transform: uppercase;
+  font-weight: 610;
+  font-variant-numeric: lining-nums tabular-nums;
   box-shadow:
     0 0 0 2px #170b0c,
-    inset 0 0 12px black;
+    inset 0 0 0 3px #25130f,
+    inset 0 0 0 4px #83502d;
   font-size: clamp(11px, min(3.5vw, 2dvh), 24px);
 }
 #clock {
-  color: #ffb44e;
-  text-shadow: 0 0 9px #ff6a00;
+  color: #f8e4b9;
+  text-shadow: 0 1px #1b0d04;
   font-weight: bold;
   text-transform: uppercase;
 }
@@ -600,7 +621,10 @@ h2 {
   width: max-content;
   left: 50%;
   transform: translateX(-50%);
-  top: 10.5%;
+  top: max(
+    10.5%,
+    calc(env(safe-area-inset-top) + clamp(36px, 5dvh, 50px) + 8px)
+  );
   background: #1a0a0bf5;
   border: 1px solid #c1874f;
   padding: 0.44em 1.45em;
@@ -627,7 +651,7 @@ h2 {
     top: 5%;
   }
   #game #bell {
-    bottom: 2%;
+    bottom: max(2%, env(safe-area-inset-bottom));
   }
   #cover {
     top: 9%;
@@ -640,7 +664,7 @@ h2 {
   margin-top: 2.3dvh;
   text-transform: uppercase;
   font-size: clamp(10px, 1.75dvh, 22px);
-  letter-spacing: 0.27em;
+  letter-spacing: 0.2em;
   text-shadow: 0 1px 5px black;
 }
 #endless {
@@ -678,5 +702,58 @@ h2 {
     padding: 0 0.6em;
     gap: 0.48em;
     letter-spacing: 0.05em;
+  }
+}
+#game.paused #shade {
+  background: #12080799;
+}
+#game.paused #foot {
+  visibility: hidden;
+}
+#game.paused #label:before {
+  display: none;
+}
+#game[data-state="play"] .plate:before,
+#game[data-state="play"] .plate:after {
+  background: #92532c;
+  box-shadow: 1px 1px #fff8;
+}
+@media (max-aspect-ratio: 68/100) {
+  #game[data-state="play"] #tip {
+    top: calc(52% - 47vw);
+    font-size: clamp(17px, 5.25vw, 25px);
+  }
+  #game #status {
+    font-size: clamp(10px, 3.2vw, 17px);
+  }
+  #game #bell {
+    bottom: max(5.5%, calc(env(safe-area-inset-bottom) + 26px));
+  }
+  #game:not([data-state="play"]) #bell {
+    bottom: max(11%, calc(env(safe-area-inset-bottom) + 61px));
+  }
+  #endless {
+    bottom: max(4%, calc(env(safe-area-inset-bottom) + 20px));
+  }
+}
+@media (min-aspect-ratio: 51/100) and (max-aspect-ratio: 68/100) {
+  #game #room {
+    top: calc(50% - 52vw);
+  }
+  #game[data-state="play"] #tip {
+    top: calc(50% - 52vw + max(36px, 5.8dvh));
+  }
+}
+@media (max-aspect-ratio: 51/100) {
+  #game #room {
+    font-size: clamp(12px, 1.72dvh, 20px);
+    padding: 0.33em 1.25em;
+    top: max(
+      9%,
+      calc(env(safe-area-inset-top) + clamp(36px, 5dvh, 50px) + 6px)
+    );
+  }
+  #cover {
+    top: max(12%, calc(env(safe-area-inset-top) + 50px));
   }
 }

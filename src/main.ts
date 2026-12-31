@@ -58,7 +58,8 @@ let stage: Stage,
   state = "loading",
   started = 0,
   death = 0,
-  hidden = 0,
+  hidden: number | undefined,
+  waiting = false,
   last = 0,
   ticks = 0,
   slow = 0;
@@ -122,6 +123,15 @@ function ring() {
   audio.play("slam", 0.76);
 }
 function press() {
+  if (document.hidden) return;
+  if (waiting) {
+    waiting = false;
+    game.classList.remove("paused");
+    // Reconnect to the current output inside a user gesture. A phone can
+    // return a "running" context whose hardware clock no longer advances.
+    resumeGame(true);
+    return;
+  }
   if (state === "ready" || state === "end" || (state === "play" && replaying)) {
     start(state === "ready" ? recording : undefined);
     return;
@@ -153,18 +163,42 @@ window.addEventListener("keydown", (e) => {
     if (!e.repeat) press();
   }
 });
-document.addEventListener("visibilitychange", () => {
-  if (document.hidden) {
-    hidden = clock();
-    void audio.ctx?.suspend();
-  } else if (hidden) {
-    const delta = clock() - hidden;
+function background() {
+  if (hidden !== undefined) return;
+  hidden = clock();
+  audio.pause();
+  if (touch && state === "play") {
+    waiting = true;
+    game.classList.add("paused");
+    bell.classList.remove("down");
+    tip.textContent = "Shift paused";
+    set("label", "Resume");
+  }
+}
+function resumeGame(reconnect = false) {
+  if (document.hidden || waiting) return;
+  if (hidden !== undefined) {
+    const now = clock(),
+      delta = now - hidden;
     started += delta;
     death += delta;
-    hidden = 0;
-    void audio.ctx?.resume().catch(() => {});
-  }
-});
+    last = now;
+    hidden = undefined;
+    audio.restore(reconnect);
+  } else if (audio.ctx?.state !== "running") audio.restore();
+}
+document.addEventListener("visibilitychange", () =>
+  document.hidden ? background() : resumeGame(),
+);
+window.addEventListener("pagehide", background);
+window.addEventListener("pageshow", () => resumeGame());
+window.addEventListener("focus", () => resumeGame());
+function wakeAudio() {
+  if (hidden === undefined && audio.ctx && audio.ctx.state !== "running")
+    audio.unlock();
+}
+for (const event of ["pointerdown", "touchend", "keydown"])
+  window.addEventListener(event, wakeAudio, { capture: true, passive: true });
 function mute(v: boolean) {
   audio.volume(v);
   el("sound").classList.toggle("muted", v);
@@ -270,7 +304,7 @@ const hour = () =>
     : "Floor " + String(25 - (night.index % 25)).padStart(2, "0");
 function tick() {
   if (state === "error") return;
-  if (hidden) {
+  if (hidden !== undefined) {
     requestAnimationFrame(tick);
     return;
   }

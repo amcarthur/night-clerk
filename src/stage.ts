@@ -1,3 +1,4 @@
+import { descent, framing, landingHeight, nativeDoor } from "./framing";
 import { approach, doorway } from "./entrance";
 import * as T from "three";
 import { assetUrl, type Theme } from "./content";
@@ -93,6 +94,7 @@ export class Stage {
   });
   aspect = 1;
   span = 1;
+  layout = framing(1);
   quality = 1;
   disposed = false;
   constructor(
@@ -134,15 +136,18 @@ export class Stage {
     const w = this.canvas.clientWidth || 1,
       h = this.canvas.clientHeight || 1;
     this.aspect = w / h;
-    this.span = clamp(this.aspect, 0.57, 16 / 9);
+    this.layout = framing(this.aspect);
+    this.span = this.layout.span;
+    this.cam.top = this.layout.height / 2;
+    this.cam.bottom = -this.cam.top;
     this.cam.left = -this.span / 2;
     this.cam.right = this.span / 2;
     this.cam.updateProjectionMatrix();
     const height = Math.round(
-        clamp(h * devicePixelRatio, 300, this.aspect >= 1 ? 1080 : 640) *
+        clamp(h * devicePixelRatio, 300, this.aspect >= 1 ? 1080 : 864) *
           this.quality,
       ),
-      width = Math.round(this.span * height);
+      width = Math.max(1, Math.round(this.aspect * height));
     this.gl.setSize(width, height, false);
     this.target.setSize(width, height);
   }
@@ -151,6 +156,8 @@ export class Stage {
     const files = new Set([
       t.background,
       ...(t.cabin ? [t.cabin] : []),
+      ...(t.shaft ? [t.shaft] : []),
+      ...(t.fascia ? [t.fascia] : []),
       ...t.landings.map((l) => l.image),
       t.button,
       t.barrier,
@@ -293,45 +300,63 @@ export class Stage {
     }
     this.point.position.set(-0.34, 0.3, 1.75);
     this.point.intensity = 2 * p.light.value;
-    const cabin = clamp(this.span * 1.79, 1.07, 2.19),
-      aperture = cabin * 0.488;
+    const { cabin, aperture, roomWidth, height: viewHeight } = this.layout;
     const travel =
-      run.failed || !run.entry.actors.length
+      run.failed || !run.entry.actors.length || run.nextRoom === undefined
         ? 0
         : clamp(((now - run.end) / run.speed - 0.58) / (run.gap - 0.58));
-    const room = s.landings[run.room],
-      roomWidth = Math.max(0.795, aperture * 1.04);
-    const rise = reduced
-      ? travel > 0.46
-        ? 1.2
-        : 0
-      : 0.93 * clamp(travel / 0.54) ** 1.65;
-    const hall = this.plane(
+    const room = s.landings[run.room];
+    const shaftHeight = s.shaft ? 1.12 : 0;
+    const { rise, shaftY, nextY } = descent(
+      travel,
+      shaftHeight,
+      reduced && !!shaftHeight,
+    );
+    this.plane(
       "hall",
       room?.image ?? s.background,
       0,
-      room?.image ? 0.52 : 0.5,
+      (room?.image ? 0.52 : 0.5) - rise,
       room ? roomWidth : 16 / 9,
-      room ? 0.789 : 1,
+      room ? landingHeight : 1,
       0,
-      1,
     );
-    if (room) hall.position.y += rise;
     if (travel > 0 && s.cabin) {
-      // The next landing rises into view behind the closed lattice.
-      const next = s.landings[run.nextRoom ?? run.room];
-      const lift = clamp((travel - 0.52) / 0.48);
-      if (next && run.nextRoom !== undefined && lift > 0)
-        this.plane(
-          "next",
-          next.image,
+      const next = s.landings[run.nextRoom!];
+      if (s.shaft) {
+        // A slight overlap under each landing keeps subpixel seams sealed.
+        const wall = this.plane(
+          "shaft",
+          s.shaft,
           0,
-          0.52 + (reduced ? 0 : 0.8 * (1 - lift) ** 2),
-          roomWidth,
-          0.789,
-          0,
-          1,
+          shaftY,
+          shaftHeight + 0.01,
+          shaftHeight + 0.01,
+          -1,
         );
+        const lamp = this.plane(
+          "worklight",
+          "@",
+          0.153 * shaftHeight,
+          shaftY - 0.162 * shaftHeight,
+          0.44,
+          0.44,
+          19.6,
+          reduced ? 0.12 : 0.28 + 0.025 * Math.cos(41 * t),
+          0xff9b39,
+        );
+        lamp.material.blending = T.AdditiveBlending;
+        wall.material.color.setScalar(0.91);
+      }
+      this.plane(
+        "next",
+        next?.image ?? s.background,
+        0,
+        nextY,
+        roomWidth,
+        landingHeight,
+        0,
+      );
     }
     this.sparks.position.set(
       Math.sin(t * 0.19) * 0.03,
@@ -514,7 +539,7 @@ export class Stage {
           x,
           (foot - h / 2) * (1 - drop) +
             (0.132 + h / 2 + 0.065 * pos.u ** 5 - rise) * drop,
-          h * ratio * clamp(this.span / this.aspect, 1, 1.35),
+          h * ratio,
           h,
           order,
           opacity,
@@ -524,17 +549,12 @@ export class Stage {
         if (side) m.scale.x *= run.flip * side * (1 - 0.23 * Math.abs(entry));
         else if (grabbing && pos.x * run.flip < 0) m.scale.x *= -1;
         // Reach toward the clear opening on narrow devices, away from the trim.
-        if (grabbing) {
-          const edge = aperture * 0.48;
-          if (Math.abs(x + m.scale.x * 0.42) > edge) {
-            if (Math.abs(x) > 0.08)
-              m.scale.x = -Math.sign(x) * Math.abs(m.scale.x);
-            else
-              m.scale.x =
-                Math.sign(m.scale.x) *
-                Math.min(Math.abs(m.scale.x), (edge - Math.abs(x)) / 0.42);
-          }
-        }
+        if (
+          grabbing &&
+          Math.abs(x + m.scale.x * 0.42) > aperture * 0.48 &&
+          Math.abs(x) > 0.08
+        )
+          m.scale.x = -Math.sign(x) * Math.abs(m.scale.x);
         const tx = m.material.map!;
         tx.repeat.set(1 / data.columns, 1 / data.rows);
         tx.offset.set(
@@ -651,11 +671,48 @@ export class Stage {
           1,
           0xb0a798,
         );
-        mesh.material.map!.repeat.x = 0.5;
-        mesh.material.map!.offset.x = dir > 0 ? 0.5 : 0;
+        // Crop the side folds on slim openings, preserving the diamond proportions.
+        const half = aperture / (2 * 0.797);
+        mesh.material.map!.wrapS = T.MirroredRepeatWrapping;
+        mesh.material.map!.repeat.x = half;
+        mesh.material.map!.offset.x = dir > 0 ? 0.5 : 0.5 - half;
         if (kick) mesh.material.color.multiplyScalar(1 + kick * 0.6);
       }
       const frame = this.plane("cabin", s.cabin, 0, 0.5, cabin, 1, 20);
+      if (frame.userData.aperture !== aperture) {
+        // Hold the dial and both jambs at their native aspect ratio.
+        frame.geometry.dispose();
+        const geom = new T.PlaneGeometry(1, 1, 5, 1);
+        const u = [0, 0.27, 0.428, 0.572, 0.73, 1];
+        for (let j = 0; j < 12; j++) {
+          const x = ((u[j % 6] - 0.5) * 16) / 9;
+          const side = Math.abs(x) > 0.35 ? Math.sign(x) : 0;
+          geom.attributes.position.setX(
+            j,
+            (x + (side * (aperture - nativeDoor)) / 2) / cabin,
+          );
+          geom.attributes.uv.setX(j, u[j % 6]);
+        }
+        frame.geometry = geom;
+        frame.userData.aperture = aperture;
+      }
+      if (s.fascia && viewHeight > 1) {
+        const panelHeight = (viewHeight - 1) * 0.5 + 0.002;
+        for (const side of [-1, 1]) {
+          const panel = this.plane(
+            "fascia" + side,
+            s.fascia,
+            0,
+            0.5 + side * (0.498 + panelHeight / 2),
+            Math.max(this.span, 3 * panelHeight),
+            panelHeight,
+            21,
+          );
+          const fraction = Math.min(1, (3 * panelHeight) / this.span);
+          panel.material.map!.repeat.y = fraction;
+          panel.material.map!.offset.y = (1 - fraction) / 2;
+        }
+      }
       if (s.dial) {
         // Reflect the clean half of the brass face and rotate its original hand.
         if (!frame.userData.needle) {
@@ -739,8 +796,8 @@ export class Stage {
         a.image,
         jolt,
         0.5 + 2 * jolt,
-        (scale * 16) / 9,
-        scale,
+        (scale * viewHeight * 16) / 9,
+        scale * viewHeight,
         25,
         blind ? 0 : clamp(v * 18),
       );

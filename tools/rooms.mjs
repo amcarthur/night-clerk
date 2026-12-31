@@ -49,3 +49,12 @@ for (const key of ["cabin", "liftgate"]) {
     .webp({ quality: hd ? 91 : 94 })
     .toFile(outDir + key + ".webp");
 }
+await sharp("art/shaft.png")
+  .resize(hd ? 896 : 512)
+  .webp({ quality: 88 })
+  .toFile(outDir + "shaft.webp");
+if (!hd)
+  await sharp("art/fascia.png")
+    .resize(864)
+    .webp({ quality: 91 })
+    .toFile(outDir + "fascia.webp");

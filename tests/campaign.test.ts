@@ -20,6 +20,8 @@ describe("Hotel Vesper", () => {
       ...Object.values(hotel.detail!),
       hotel.bank!.file,
       hotel.cabin!,
+      hotel.shaft!,
+      hotel.fascia!,
       ...hotel.landings.map((l) => l.image),
       hotel.background,
       hotel.barrier,
@@ -189,6 +191,31 @@ describe("Hotel Vesper", () => {
     }
     expect(n.index).toBe(55);
     expect(replay(hotel, n.tape, t + 0.001).index).toBe(55);
+  });
+  it("limits both porter costumes together without changing seeded timing", () => {
+    const uncast = { ...hotel, casting: undefined };
+    for (let seed = 0; seed < 250; seed++) {
+      const plan = schedule(hotel, seed);
+      const before = schedule(uncast, seed);
+      const visits: number[] = [];
+      for (const [i, p] of plan.entries()) {
+        if (
+          p.e.actors.some(
+            (a) => a.danger && ["porter", "porterrun"].includes(a.asset),
+          )
+        ) {
+          expect(i - (visits.at(-1) ?? -6)).toBeGreaterThan(5);
+          visits.push(i);
+        }
+        expect(p.source).toBe(before[i].source);
+        const current = tapWindow(p.e),
+          old = tapWindow(before[i].e);
+        expect(current?.start).toBe(old?.start);
+        expect(current?.end).toBe(old?.end);
+        expect(p.speed).toBe(before[i].speed);
+      }
+      expect(visits.length).toBeLessThanOrEqual(3);
+    }
   });
   it("has distinct, weighted schedules", () => {
     const seeds = new Set(
