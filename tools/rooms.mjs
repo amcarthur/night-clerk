@@ -1,6 +1,9 @@
 import sharp from "sharp";
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { readFileSync } from "node:fs";
+const hd = process.argv.includes("--detail");
+const outDir = hd ? "public/detail/" : "public/";
+mkdirSync(outDir, { recursive: true });
 const used = new Set(
   [
     ...readFileSync("src/hotel.ts", "utf8").matchAll(/\[\s*(\d+),\s*"[A-Z]/g),
@@ -21,9 +24,9 @@ for (let i = 0; i < 11; i++) {
         width: w - 8,
         height: h - 8,
       })
-      .resize(480, 270)
-      .webp({ quality: 91 })
-      .toFile("public/landing" + (i * 4 + j) + ".webp");
+      .resize(hd ? 832 : 480, hd ? 468 : 270)
+      .webp({ quality: hd ? 87 : 91 })
+      .toFile(outDir + "landing" + (i * 4 + j) + ".webp");
   }
 }
 for (const key of ["cabin", "liftgate"]) {
@@ -42,7 +45,35 @@ for (const key of ["cabin", "liftgate"]) {
       data[i + 3] = 0;
   }
   await sharp(data, { raw: info })
-    .resize(key === "cabin" ? 740 : 398)
-    .webp({ quality: 94 })
-    .toFile("public/" + key + ".webp");
+    .resize(key === "cabin" ? (hd ? 1672 : 740) : hd ? 800 : 398)
+    .webp({ quality: hd ? 91 : 94 })
+    .toFile(outDir + key + ".webp");
 }
+// The reaching animation shares a fixed wrist pivot, independent of the finger spread.
+const cuts = [0, 536, 1056, 1660, 2172],
+  wrists = [257, 797, 1351, 1880];
+const hands = await Promise.all(
+  wrists.map(async (x, i) => ({
+    input: await sharp("art/reach.png")
+      .extract({
+        left: cuts[i],
+        top: 0,
+        width: cuts[i + 1] - cuts[i],
+        height: 724,
+      })
+      .png()
+      .toBuffer(),
+    top: 0,
+    left: 724 * i + 362 - x + cuts[i],
+  })),
+);
+const sheet = await sharp({
+  create: { width: 2896, height: 724, channels: 4, background: "#0000" },
+})
+  .composite(hands)
+  .png()
+  .toBuffer();
+await sharp(sheet)
+  .resize(hd ? 1152 : 576)
+  .webp({ quality: 93, alphaQuality: 97 })
+  .toFile(outDir + "reach.webp");

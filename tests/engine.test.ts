@@ -58,3 +58,13 @@ it("opens only at the next sequence, never in the gap after impact", () => {
   expect(n.run.barrier).toBe(0);
   expect(n.tap(impact + gap + 0.35)).toBe(true);
 });
+it("starts locked and opens smoothly, including a tap midway", () => {
+  const n = new Night(hotel, 82);
+  expect(n.run.barrier).toBe(1);
+  n.update(0.32);
+  expect(n.run.barrier).toBeCloseTo(0.5);
+  n.tap(0.32);
+  expect(n.run.barrier).toBeCloseTo(0.5);
+  n.update(0.42);
+  expect(n.run.barrier).toBe(1);
+});

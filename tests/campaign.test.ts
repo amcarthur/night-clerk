@@ -1,3 +1,4 @@
+import { approach, doorway } from "../src/entrance";
 import { tapWindow } from "../src/engine";
 import { describe, expect, it } from "vitest";
 import { hotel } from "../src/hotel";
@@ -16,6 +17,8 @@ describe("Hotel Vesper", () => {
   it("ships every required asset", () => {
     for (const file of [
       hotel.ambient,
+      hotel.reach!,
+      ...Object.values(hotel.detail!),
       hotel.bank!.file,
       hotel.cabin!,
       ...hotel.landings.map((l) => l.image),
@@ -26,6 +29,33 @@ describe("Hotel Vesper", () => {
       ...Object.values(hotel.attacks).map((a) => a.image),
     ])
       expect(existsSync("public/" + file), file).toBe(true);
+  });
+  it("stages every rear approach inside its doorway before the feet cross the sill", () => {
+    const a = hotel.encounters[0].actors[0];
+    for (const landing of hotel.landings)
+      for (const width of [0.795, 1.1]) {
+        const door = doorway(landing.portal!, width);
+        const start = approach(a, pose(a, a.start), door, 1, 0.9);
+        const sill = approach(
+          a,
+          {
+            ...pose(a, a.start),
+            progress: 0.23,
+            depth: 1 / (1 + (a.distance - 1) * 0.77),
+          },
+          door,
+          1,
+          0.9,
+        );
+        const end = approach(a, pose(a, a.start + a.duration), door, 1, 0.9);
+        expect(start.foot).toBeLessThan(door.sill);
+        expect(sill.foot).toBeCloseTo(door.sill);
+        expect(sill.x).toBeCloseTo(door.x);
+        expect(sill.depth * 0.685).toBeLessThan(door.height);
+        expect(end.foot).toBeCloseTo(0.9);
+        expect(start.light).toBeLessThan(sill.light);
+        expect(end.light).toBe(1);
+      }
   });
   it("renders masks until the reveal then uses the real actor", () => {
     for (const e of hotel.encounters)
@@ -46,7 +76,7 @@ describe("Hotel Vesper", () => {
         count += e.actors.filter((a) => !a.danger).length;
         const window = tapWindow({ ...e, speed });
         if (window) {
-          expect(window.seconds, e.name).toBeGreaterThan(0.36);
+          expect(window.seconds, e.name).toBeGreaterThan(0.27);
           n.tap(t + (window.start + window.end) / 2 / speed);
         }
         t += length(e) / speed + gap;
@@ -60,13 +90,28 @@ describe("Hotel Vesper", () => {
     }
     expect(seen.size).toBe(hotel.encounters.length);
   });
+  it("keeps disguises to the last step, even in the slowest opening", () => {
+    for (const e of hotel.encounters) {
+      for (const a of e.actors.filter((a) => a.mask)) {
+        const reveal = a.start + a.duration * a.reveal;
+        const before = pose(a, reveal - 0.0001);
+        expect(before.key).toBe(a.mask);
+        expect(before.depth, e.name).toBeGreaterThan(0.69);
+        expect(pose(a, reveal + 0.0001).key).toBe(a.asset);
+        const slowest = e.speed * (e.min === 0 ? 0.97 : 0.905);
+        expect((a.start + a.duration - reveal) / slowest, e.name).toBeLessThan(
+          0.86,
+        );
+      }
+    }
+  });
   it("includes no impossible reveal", () => {
     for (const e of hotel.encounters)
       for (const a of e.actors)
         if (a.danger)
           expect(
-            ((1 - a.reveal) * a.duration) / (1.03 * e.speed) - shut,
-          ).toBeGreaterThan(0.35);
+            ((1 - a.reveal) * a.duration) / (1.121 * e.speed) - shut * 0.85,
+          ).toBeGreaterThan(0.27);
   });
   it("records the correct first failure under an arbitrarily slow frame", () => {
     for (const e of hotel.encounters) {
@@ -128,7 +173,7 @@ describe("Hotel Vesper", () => {
       expect(duration).toBeLessThan(240);
       for (const p of n.plan.slice(-5)) {
         const window = tapWindow({ ...p.e, speed: p.speed });
-        if (window) expect(window.seconds).toBeLessThan(0.64);
+        if (window) expect(window.seconds).toBeLessThan(0.46);
       }
     }
     expect(counts.size).toBeGreaterThan(4);

@@ -29,6 +29,8 @@ export function Preview(props: Props) {
     theme.background,
     theme.cabin,
     theme.dial,
+    theme.detail,
+    theme.reach,
     theme.landings.map((l) => l.image),
     theme.barrier,
     theme.button,

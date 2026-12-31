@@ -62,11 +62,17 @@ let stage: Stage,
   last = 0,
   ticks = 0,
   slow = 0;
-const idle = new EncounterRun({
-  ...theme.encounters[0],
-  actors: [],
-  events: [],
-});
+let nextSeed = locked ?? rand();
+const idle = new EncounterRun(
+  {
+    ...theme.encounters[0],
+    actors: [],
+    events: [],
+  },
+  1,
+  1,
+  1,
+);
 const clock = () => performance.now() / 1000;
 const set = (id: string, value: string) => {
   const node = el(id);
@@ -92,17 +98,14 @@ el("endless").onclick = () => start(undefined, true);
 function start(tape?: Tape, endless = requestedLoop) {
   replaying = tape;
   replayIndex = 0;
-  night = new Night(
-    theme,
-    tape?.seed ?? locked ?? rand(),
-    tape?.endless ?? endless,
-  );
+  night = new Night(theme, tape?.seed ?? nextSeed, tape?.endless ?? endless);
+  nextSeed = locked ?? rand();
   started = clock();
 
   bell.classList.remove("down");
   change("play");
   audio.unlock();
-  audio.play("bell", 0.62);
+
   set(
     "foot",
     tape
@@ -382,6 +385,7 @@ async function init() {
     e.preventDefault();
     fail(Error("The display was interrupted. Reload the hotel to continue."));
   });
+  idle.room = new Night(theme, nextSeed).run.room;
   stage = new Stage(canvas, theme);
   new ResizeObserver(() => stage.resize()).observe(game);
   game.style.setProperty("--gold", theme.accent);

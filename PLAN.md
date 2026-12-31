@@ -29,6 +29,13 @@
 
 The 25-stop version supersedes the desk prototype. Release art comes from 30 landings across nine hotel zones. The director shares the new route, encounters and timing. Reviewed the REAPER mix, the ceiling and side sequences, the moving gauge and the production build. The first lift release went live on Pages and passed touch checks in Chromium and WebKit. Physical mobile hardware and independent difficulty feedback remain open in docs/QA.md.
 
+## Close-range revision
+- [x] Author 30 sets of rear door measurements. Inspect entrance sequences in narrow, open, off-center, double-door and glass-door scenes.
+- [x] Raise desktop output to 1080p and portrait output to 640 pixels high before adaptive scaling. Repack the art from source. Verify per-file fallback.
+- [x] Delay the disguise switch to the last step. Add an ordinary guest with the same approach. Check timing across seeded descents.
+- [x] Start with the gate closed, animate the initial release, carry blocked visitors away with the landing and let survivors cross the threshold at full opacity.
+- [x] Draw, pack and review the sprinter's four-pose reach at impact.
+
 
 
 

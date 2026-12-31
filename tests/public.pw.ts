@@ -158,3 +158,21 @@ test("a broken or missing audio device does not block play", async ({
   await page.keyboard.press("Space");
   await expect(page.locator("#label")).toHaveText("Locked");
 });
+test("desktop uses detailed plates and falls back to the compact plate", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.route("**/detail/cabin.webp", (r) => r.abort());
+  const fallback = page.waitForResponse(
+    (r) =>
+      r.url().endsWith("/cabin.webp") &&
+      !r.url().includes("/detail/") &&
+      r.ok(),
+  );
+  const sprite = page.waitForResponse(
+    (r) => r.url().endsWith("/detail/porterrun.webp") && r.ok(),
+  );
+  await ready(page, 82);
+  await Promise.all([sprite, fallback]);
+  await expect(page.locator("#scene")).toHaveAttribute("height", "900");
+});

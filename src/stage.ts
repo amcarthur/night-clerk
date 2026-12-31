@@ -1,3 +1,4 @@
+import { approach, doorway } from "./entrance";
 import * as T from "three";
 import { assetUrl, type Theme } from "./content";
 import { clamp, pose, random, type EncounterRun } from "./engine";
@@ -21,6 +22,18 @@ void main(){
  c=floor(c*48.+mod(gl_FragCoord.x+gl_FragCoord.y,2.)*.36+.3)/48.;
  gl_FragColor=vec4(c*fade,1.);
 }`;
+// A central attacker leans around the locking post on the last step.
+function gateOffset(
+  x: number,
+  width: number,
+  depth: number,
+  gate: number,
+  danger: boolean,
+) {
+  return danger && Math.abs(x) < 0.04
+    ? width * 0.06 * clamp((depth - 0.78) / 0.22) * gate
+    : 0;
+}
 const loading = new Map<string, Promise<HTMLImageElement>>();
 export function preload(url: string) {
   const key = assetUrl(url);
@@ -126,7 +139,8 @@ export class Stage {
     this.cam.right = this.span / 2;
     this.cam.updateProjectionMatrix();
     const height = Math.round(
-        clamp(h * devicePixelRatio, 240, 360) * this.quality,
+        clamp(h * devicePixelRatio, 300, this.aspect >= 1 ? 1080 : 640) *
+          this.quality,
       ),
       width = Math.round(this.span * height);
     this.gl.setSize(width, height, false);
@@ -137,6 +151,7 @@ export class Stage {
     const files = new Set([
       t.background,
       ...(t.cabin ? [t.cabin] : []),
+      ...(t.reach ? [t.reach] : []),
       ...t.landings.map((l) => l.image),
       t.button,
       t.barrier,
@@ -145,12 +160,19 @@ export class Stage {
         .filter((a) => a.kind === "sprite")
         .map((a) => a.src),
     ]);
+    const detailed = matchMedia("(min-width: 800px)").matches;
     await Promise.all(
       [...files].map(async (src) => {
-        const image = await preload(src);
+        const hi =
+          detailed && Object.hasOwn(t.detail ?? {}, src)
+            ? t.detail?.[src]
+            : undefined;
+        const image = hi
+          ? await preload(hi).catch(() => preload(src))
+          : await preload(src);
         if (this.disposed) return;
         const map = new T.Texture(image);
-        map.magFilter = T.NearestFilter;
+        map.magFilter = T.LinearFilter;
         map.minFilter = T.LinearMipMapLinearFilter;
         map.needsUpdate = true;
         this.textures.set(src, map);
@@ -280,6 +302,11 @@ export class Stage {
         : clamp(((now - run.end) / run.speed - 0.58) / (run.gap - 0.58));
     const room = s.landings[run.room],
       roomWidth = Math.max(0.795, aperture * 1.04);
+    const rise = reduced
+      ? travel > 0.46
+        ? 1.2
+        : 0
+      : 0.93 * clamp(travel / 0.54) ** 1.65;
     const hall = this.plane(
       "hall",
       room?.image ?? s.background,
@@ -288,14 +315,14 @@ export class Stage {
       room ? roomWidth : 16 / 9,
       room ? 0.789 : 1,
       0,
-      1 - clamp(travel * 2.2),
+      1,
     );
-    if (!reduced && room) hall.position.y += travel * travel * 1.35;
+    if (room) hall.position.y += rise;
     if (travel > 0 && s.cabin) {
       // The next landing rises into view behind the closed lattice.
       const next = s.landings[run.nextRoom ?? run.room];
       const lift = clamp((travel - 0.52) / 0.48);
-      if (next && run.nextRoom !== undefined)
+      if (next && run.nextRoom !== undefined && lift > 0)
         this.plane(
           "next",
           next.image,
@@ -304,7 +331,7 @@ export class Stage {
           roomWidth,
           0.789,
           0,
-          lift,
+          1,
         );
     }
     this.sparks.position.set(
@@ -326,27 +353,88 @@ export class Stage {
       );
       g.material.blending = T.AdditiveBlending;
     });
+    const portal = room?.portal;
+    const door = portal && doorway(portal, roomWidth);
+    const doorActor = run.entry.actors.find(
+      (a) => !a.origin || a.origin === "hall",
+    );
+    const swing = doorActor ? clamp((now - doorActor.start + 0.36) / 0.87) : 0;
+    if (door && portal?.leaves && swing > 0 && rise < 0.9) {
+      // Revealing the recess by foreshortening the two painted panels.
+      const w = door.width * 0.5,
+        h = door.height;
+      const shade = this.plane(
+        "recess",
+        room.image,
+        door.x,
+        door.sill - h * 0.5 - rise,
+        w * 2,
+        h,
+        1,
+        1,
+        portal.glass ? 0x999bcb : 0x070605,
+      );
+      shade.material.map!.repeat.set(
+        portal.width * (portal.glass ? 0.32 : 1),
+        portal.height,
+      );
+      shade.material.map!.offset.set(
+        portal.x - portal.width * (portal.glass ? 0.43 : 0.5),
+        1 - portal.y,
+      );
+      const open = Math.cos(swing * 1.46);
+      for (const side of [-1, 1]) {
+        const leaf = this.plane(
+          "leaf" + side,
+          room.image,
+          door.x + side * w * (1 - open * 0.5),
+          door.sill - h * 0.5 - rise,
+          w * open,
+          h,
+          2,
+        );
+        const tex = leaf.material.map!;
+        tex.repeat.set(portal.width * 0.5, portal.height);
+        tex.offset.set(
+          portal.x + (side < 0 ? -0.5 : 0) * portal.width,
+          1 - portal.y,
+        );
+      }
+    }
     const visible = run.entry.actors
       .map((a, i) => ({ a, i, pos: pose(a, now) }))
       .sort((a, b) => a.pos.depth - b.pos.depth);
     visible.forEach(({ a, i, pos }, j) => {
       const exit = pos.elapsed - a.duration;
-      if (pos.elapsed < 0 || (exit > 0.48 && run.failed?.a !== a)) return;
+      if (pos.elapsed < 0 || rise >= 0.91) return;
       const data = s.assets[pos.key];
       const done = exit >= 0,
         escape = done && run.failed?.a !== a ? clamp(exit / 0.48) : 0;
       const entered = run.results.some(
         (res) => res.a === a && res.outcome === "safe",
       );
+      if (entered && escape >= 1) return;
+      const caught = done && !entered && run.failed?.a !== a;
+      const recoil =
+        caught && a.danger && !reduced
+          ? 0.047 * Math.sin(exit * 19) * Math.exp(-exit * 4)
+          : 0;
+      const fromDoor =
+        door && (!a.origin || a.origin === "hall")
+          ? approach(a, pos, door, run.flip, s.threshold)
+          : undefined;
       const depth =
-        pos.depth * (entered ? 1 + escape * 0.22 : 1 - escape * 0.28);
-      const clip = data.clips[pos.clip],
+        (fromDoor?.depth ?? pos.depth) *
+        (entered ? 1 + escape * 0.22 : 1 - recoil);
+      const grabbing = caught && a.danger && data.clips.grip;
+      const clip = grabbing || data.clips[pos.clip],
         frame =
           clip.frames[
-            Math.abs(Math.floor(pos.phase * clip.fps)) % clip.frames.length
+            Math.abs(Math.floor((caught ? a.duration : pos.phase) * clip.fps)) %
+              clip.frames.length
           ];
       const wave =
-        pos.clip === "still"
+        caught || pos.clip === "still"
           ? 0
           : Math.sin((pos.phase * clip.fps * Math.PI) / 2);
       const h =
@@ -359,19 +447,28 @@ export class Stage {
         side *
         (1 - clamp(pos.elapsed / Math.min(0.61, a.duration * 0.49))) ** 1.42;
       const drop = a.origin === "ceiling" ? 1 : 0;
+      const lean = gateOffset(
+        pos.x * run.flip,
+        aperture,
+        depth,
+        run.barrier,
+        a.danger,
+      );
       const x =
-        (pos.x * run.flip + wave * 0.009) * depth +
+        lean +
+        (fromDoor?.x ?? pos.x * run.flip * depth) +
+        wave * 0.009 * depth +
         entry * aperture * 0.59 * run.flip +
         (entered
-          ? escape * escape * 0.69 * (pos.x * run.flip < 0 ? -1 : 1)
+          ? escape * escape * 1.04 * (pos.x * run.flip < 0 ? -1 : 1)
           : 0);
-      const foot = s.cabin
-        ? 0.54 + (s.threshold - 0.54) * depth
-        : 0.474 + (s.threshold - 0.397) * depth;
-      const order = 3 + j * 1.7;
-      const opacity =
-        clamp(pos.elapsed * (side ? 16 : 5)) *
-        (1 - (entered ? escape ** 4 : escape));
+      const foot =
+        (fromDoor?.foot ??
+          (s.cabin
+            ? 0.54 + (s.threshold - 0.54) * depth
+            : 0.474 + (s.threshold - 0.397) * depth)) - rise;
+      const order = entered ? 19.7 : 3 + j * 1.7;
+      const opacity = clamp(pos.elapsed * (side ? 16 : 5));
       this.plane(
         "shade" + i,
         "@",
@@ -380,7 +477,7 @@ export class Stage {
         h * 0.78,
         h * 0.106,
         order - 0.1,
-        opacity * 0.96 * (1 - drop),
+        opacity * 0.96 * (1 - drop) * (fromDoor?.opening ?? 1),
         0x000000,
       );
       if (data.kind === "glb") {
@@ -410,7 +507,7 @@ export class Stage {
           data.src,
           x,
           (foot - h / 2) * (1 - drop) +
-            (0.132 + h / 2 + 0.065 * pos.u ** 5) * drop,
+            (0.132 + h / 2 + 0.065 * pos.u ** 5 - rise) * drop,
           h * ratio * clamp(this.span / this.aspect, 1, 1.35),
           h,
           order,
@@ -419,13 +516,30 @@ export class Stage {
         m.rotation.z =
           drop * (Math.PI + wave * 0.049) * run.flip + entry * 0.19 * run.flip;
         if (side) m.scale.x *= run.flip * side * (1 - 0.23 * Math.abs(entry));
+        else if (grabbing && pos.x * run.flip < 0) m.scale.x *= -1;
         const tx = m.material.map!;
         tx.repeat.set(1 / data.columns, 1 / data.rows);
         tx.offset.set(
           (frame % data.columns) / data.columns,
           1 - (1 + Math.floor(frame / data.columns)) / data.rows,
         );
-        const bright = 0.51 + depth * 0.69 + 0.12 * Math.sin(depth * 24);
+        if (door && fromDoor && fromDoor.opening < 1) {
+          // Clip both the quad and its atlas UVs to the clear width between jambs.
+          const half =
+            door.width *
+            0.5 *
+            (portal?.leaves ? 1 - Math.cos(swing * 1.46) : 1);
+          const left = x - m.scale.x * 0.5;
+          const l = clamp((door.x - half - left) / m.scale.x);
+          const r = clamp((door.x + half - left) / m.scale.x);
+          m.position.x = left + m.scale.x * (l + r) * 0.5;
+          m.scale.x *= r - l;
+          tx.offset.x += l / data.columns;
+          tx.repeat.x *= r - l;
+        }
+        const bright =
+          (fromDoor?.light ?? 1) *
+          (0.51 + depth * 0.69 + 0.12 * Math.sin(depth * 24));
         m.material.color.setRGB(bright, bright * 0.95, bright * 0.94);
       }
     });
@@ -493,6 +607,58 @@ export class Stage {
         mesh.material.map!.repeat.x = 0.5;
         mesh.material.map!.offset.x = dir > 0 ? 0.5 : 0;
         if (kick) mesh.material.color.multiplyScalar(1 + kick * 0.6);
+      }
+      if (
+        s.reach &&
+        hit &&
+        s.assets[hit.a.asset].clips.grip &&
+        since >= 0 &&
+        since < 0.83 &&
+        gate > 0.84
+      ) {
+        const base = hit.a.path.at(-1)!.x * run.flip;
+        const sign = base < 0 ? -1 : 1;
+        const wrist =
+          base + gateOffset(base, aperture, 1, gate, true) + 0.142 * sign;
+        const hole =
+          clamp(
+            Math.round((Math.abs(wrist) / aperture - 0.116) / 0.086),
+            0,
+            4,
+          ) *
+            0.086 +
+          0.116;
+        const extension = Math.min(
+          clamp(since / 0.17),
+          clamp((0.825 - since) / 0.19),
+        );
+        const size = Math.min(0.244, aperture * 0.36) * extension;
+        const cell =
+          since < 0.085
+            ? 0
+            : since < 0.17
+              ? 1
+              : since < 0.32
+                ? 2
+                : since < 0.48
+                  ? 3
+                  : since < 0.61
+                    ? 1
+                    : 0;
+        const grasp = this.plane(
+          "reach",
+          s.reach,
+          sign * aperture * hole + kick * 0.012 * Math.sin(137 * since),
+          0.425 + size * 0.44 - rise * 0.58,
+          size * sign,
+          size,
+          19.4,
+          1,
+          0xffe3bf,
+        );
+        grasp.material.map!.repeat.x = 0.25;
+        grasp.material.map!.offset.x = cell * 0.25;
+        grasp.rotation.z = sign * 0.039 * Math.sin(since * 20);
       }
       const frame = this.plane("cabin", s.cabin, 0, 0.5, cabin, 1, 20);
       if (s.dial) {

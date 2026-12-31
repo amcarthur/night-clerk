@@ -113,9 +113,14 @@ export function pose(a: Actor, time: number) {
     phase: a.rate * (s.clip === "walk" ? progress * a.duration : elapsed),
   };
 }
-export function gate(actions: Action[], at: number, opening = 0) {
+export function gate(
+  actions: Action[],
+  at: number,
+  opening = 0,
+  openingSeconds = raise,
+) {
   const tap = actions[0];
-  const lifted = (t: number) => clamp(opening - t / raise);
+  const lifted = (t: number) => clamp(opening - t / openingSeconds);
   if (!tap || at < tap.time) return lifted(at);
   return clamp(lifted(tap.time) + (at - tap.time) / shut);
 }
@@ -164,7 +169,15 @@ export class EncounterRun {
       !this.actions.length
     )
       return clamp(((this.time - this.end) / this.speed - 0.4) / shut);
-    return gate(this.actions, this.time / this.speed, this.opening);
+    return this.gateAt(this.time);
+  }
+  private gateAt(time: number) {
+    return gate(
+      this.actions,
+      time / this.speed,
+      this.opening,
+      this.stop === 0 ? 0.64 : raise,
+    );
   }
   tap(time: number) {
     this.seek(time);
@@ -183,7 +196,7 @@ export class EncounterRun {
     this.failed = undefined;
     for (const a of items) {
       const at = a.start + a.duration;
-      const closed = gate(this.actions, at / this.speed, this.opening) >= 0.85;
+      const closed = this.gateAt(at) >= 0.85;
       const outcome = a.danger
         ? closed
           ? "repelled"
@@ -202,8 +215,7 @@ export class EncounterRun {
       (c) =>
         c.at <= time &&
         (c.when === "always" ||
-          (c.when === "closed") ===
-            gate(this.actions, c.at / this.speed, this.opening) >= 0.85),
+          (c.when === "closed") === this.gateAt(c.at) >= 0.85),
     );
   }
 }
@@ -227,7 +239,7 @@ export class Night {
     this.tape = { seed, actions: [] };
     if (endless) this.tape.endless = true;
     this.plan = schedule(theme, seed);
-    this.run = this.next();
+    this.run = this.next(1);
   }
   get manifest() {
     return this.plan.reduce(

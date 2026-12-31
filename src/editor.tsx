@@ -949,6 +949,18 @@ function App() {
                     value={landing.image}
                     change={(image) => editRoom({ image })}
                   />
+                  {landing.portal &&
+                    (["x", "y", "width", "height"] as const).map((k) => (
+                      <Field
+                        key={k}
+                        label={"Door " + k}
+                        value={landing.portal![k]}
+                        step={0.001}
+                        change={(v) =>
+                          editRoom({ portal: { ...landing.portal!, [k]: v } })
+                        }
+                      />
+                    ))}
                   <Select
                     label="Room sound"
                     value={landing.ambience ?? ""}

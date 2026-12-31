@@ -128,7 +128,9 @@ export const themeSchema = z
     date: z.string().max(40),
     background: path,
     cabin: path.optional(),
+    detail: z.record(z.string(), path).optional(),
     dial: z.boolean().optional(),
+    reach: path.optional(),
     route: z.array(z.number().int().min(0).max(24)).length(25).optional(),
     landings: z
       .array(
@@ -137,6 +139,25 @@ export const themeSchema = z
           image: path,
           zone: z.number().int().min(0).max(24).default(0),
           ambience: z.enum(effects).optional(),
+          portal: z
+            .object({
+              x: ratio,
+              y: ratio,
+              width: ratio,
+              height: ratio,
+              leaves: z.boolean().optional(),
+              glass: z.boolean().optional(),
+            })
+            .refine(
+              (p) =>
+                p.width > 0 &&
+                p.height > 0 &&
+                p.x >= p.width * 0.5 &&
+                p.x + p.width * 0.5 <= 1 &&
+                p.y >= p.height,
+              "Door must fit the image",
+            )
+            .optional(),
         }),
       )
       .max(80)

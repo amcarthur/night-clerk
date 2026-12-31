@@ -14,7 +14,7 @@ export const sprite = (
 ): Asset => ({
   src: name + ".webp",
   kind: "sprite",
-  columns: 4,
+  columns: name === "porterrun" ? 5 : 4,
   rows: 1,
   height,
   eyes,
@@ -23,6 +23,7 @@ export const sprite = (
     still: { frames: [1], fps: 1 },
     rush: { frames: [0, 1, 2, 3], fps: 7 },
     stutter: { frames: [0, 2, 1, 1, 3], fps: 7 },
+    ...(name === "porterrun" ? { grip: { frames: [4], fps: 1 } } : {}),
   },
 });
 export const arrival = (
@@ -155,17 +156,86 @@ const zones: [number, string, Cue["effect"]?][][] = [
   ],
   [[7, "Grand Lobby"]],
 ];
+// Center, lintel, floor and clear opening in the base 480 x 270 artwork.
+const openings: Record<number, [number, number, number, number]> = {
+  0: [243, 112, 159, 30],
+  1: [240, 105, 161, 37],
+  2: [242, 112, 175, 34],
+  3: [240, 114, 174, 37],
+  4: [241, 117, 164, 26],
+  5: [241, 114, 172, 29],
+  7: [240, 100, 174, 41],
+  9: [241, 126, 175, 28],
+  12: [240, 113, 193, 39],
+  13: [240, 120, 184, 36],
+  17: [241, 101, 168, 40],
+  20: [242, 124, 171, 28],
+  24: [242, 114, 161, 30],
+  25: [241, 113, 160, 31],
+  28: [242, 101, 170, 33],
+  29: [240, 102, 168, 34],
+  30: [242, 111, 170, 36],
+  31: [240, 111, 169, 34],
+  32: [242, 111, 155, 28],
+  33: [242, 113, 154, 26],
+  34: [245, 114, 159, 30],
+  35: [242, 89, 193, 74],
+  36: [242, 122, 169, 33],
+  37: [241, 124, 169, 30],
+  38: [241, 127, 179, 31],
+  39: [241, 121, 174, 33],
+  40: [262, 130, 175, 27],
+  41: [244, 125, 183, 33],
+  42: [241, 114, 169, 31],
+  43: [241, 115, 159, 28],
+};
+function portal(i: number) {
+  const [cx, top, y, w] = openings[i];
+  return {
+    x: cx / 480,
+    y: y / 270,
+    width: w / 480,
+    height: (y - top) / 270,
+    leaves: i === 35 || i === 7,
+    glass: i === 7,
+  };
+}
+const detailFiles = [
+  ...zones.flat().map(([i]) => "landing" + i),
+  "cabin",
+  "liftgate",
+  "reach",
+  "grin",
+  "veil",
+  "nest",
+  "endlong",
+  "crawlend",
+  "endlamp",
+  "porter",
+  "porterrun",
+  "finnrun",
+  "climber",
+  "june",
+  "ada",
+  "iris",
+  "otis",
+  "finn",
+  "long",
+  "lamp",
+  "nestwalk",
+  "veilwalk",
+];
 const route = [1, 3, 9, 1, 3, 2, 4, 1, 1].flatMap((count, zone) =>
   Array<number>(count).fill(zone),
 );
 // Seconds of headroom after identity and the last boarding, before travel time is deducted.
 const tiers = [
-  ["Penthouse", 1.98, "ada", "porter", "finn", "veilwalk"],
-  ["Suites", 1.37, "iris", "porterrun", "june", "long"],
-  ["Guests", 1.08, "otis", "long", "ada", "nestwalk"],
-  ["Staff", 0.86, "june", "nestwalk", "iris", "lamp"],
-  ["Service", 0.71, "ada", "lamp", "otis", "porterrun"],
-  ["Ground", 0.595, "iris", "veilwalk", "finn", "long"],
+  ["Penthouse", 0.79, "ada", "porter", "finn", "veilwalk"],
+  ["Suites", 0.69, "iris", "porterrun", "june", "long"],
+  ["Guests", 0.62, "otis", "long", "ada", "nestwalk"],
+  ["Staff", 0.565, "june", "nestwalk", "iris", "lamp"],
+  ["Service", 0.515, "ada", "lamp", "otis", "porterrun"],
+  ["Ground", 0.47, "iris", "veilwalk", "finn", "long"],
 ] as const;
 function chapter(
   [wing, margin, lead, hunter, second, shadow]: (typeof tiers)[number],
@@ -185,10 +255,13 @@ function chapter(
   ) {
     const duration = at - delay;
     const a = shade(id, duration, x, delay, 1 - slack / duration, mask);
-    a.distance = 5;
+    // Keep the walk and scale close to a real guest's until the final step.
+    // Distance is reciprocal in pose(), so calculate the path key from apparent height.
+    const size = 0.7 + 0.018 * level;
+    const progress = 1 - (1 / size - 1) / (a.distance - 1);
     a.path = [
-      { ...a.path[0], ease: 0.91 },
-      { at: a.reveal, x: x + 0.048, progress: 0.67, clip: "rush", ease: 1.35 },
+      { ...a.path[0], ease: 0.79 },
+      { at: a.reveal, x: x + 0.018, progress, clip: "rush", ease: 0.76 },
       { ...a.path[1], clip: "rush" },
     ];
     return a;
@@ -232,13 +305,13 @@ function chapter(
     origin: "ceiling",
   };
   const mimic = charge(shadow, 0.13, second);
-  const jitter = cue(board - 0.11, "flicker", 0.23, 0, 0.63);
+  const jitter = cue(board - 1.48, "flicker", 0.23, 0, 0.63);
   const falseAlarm = save("finnrun", 0, impact - 0.19, 1.23);
   falseAlarm.path[0].clip = "rush";
-  const listener = linger(charge(hunter, 0, second), level % 2 === 0);
-  listener.path[2].at = listener.reveal;
-  listener.path[1].at = listener.reveal * 0.62;
-  const turncoat = charge(shadow, 0, lead, impact, margin + 0.1, 0.93);
+  const listener = charge(hunter, 0, second);
+  const pause = linger(listener, level % 2 === 0);
+  listener.path.splice(1, 0, pause.path[1], { ...pause.path[2], clip: "walk" });
+  const turncoat = charge(shadow, 0, lead, impact, margin + 0.031, 0.93);
   const interruption = side(
     "climber",
     0.08,
@@ -289,15 +362,19 @@ function chapter(
     make("Late Arrival", [save(), door], [hinge(door)]),
     make("False Alarm", [falseAlarm], [jitter, cue(2, "breath", 1, 0.47)]),
     make("Impostor", [save(), mimic], [cue(1.9, "cold", 1.8)]),
+    make("Room Key", [save(second, 0, impact, 0.38)], [jitter], 4),
     make("Escape Route", [runner], [hinge(runner), cue(1.7, "phone")], 3),
     make(
       "Mimic",
-      [save(second), charge(hunter, 0.13, second, impact, margin + 0.13, 0.48)],
+      [
+        save(second),
+        charge(hunter, 0.13, second, impact, margin + 0.034, 0.48),
+      ],
       [jitter],
     ),
     make(
       "Wake Up Call",
-      [linger(save(lead, 0, impact - 0.27))],
+      [linger(save(lead, 0, impact - 0.27), level % 2 === 0)],
       [cue(1.52, "phone"), cue(2.1, "knock")],
       4,
     ),
@@ -342,6 +419,10 @@ export const hotel: Theme = parse({
   date: "October 31, 1978",
   background: "landing0.webp",
   cabin: "cabin.webp",
+  reach: "reach.webp",
+  detail: Object.fromEntries(
+    detailFiles.map((k) => [k + ".webp", "detail/" + k + ".webp"]),
+  ),
   dial: true,
   barrier: "liftgate.webp",
   button: "bell.webp",
@@ -360,6 +441,7 @@ export const hotel: Theme = parse({
       zone,
       name,
       image: "landing" + i + ".webp",
+      portal: portal(i),
       ambience,
     })),
   ),
