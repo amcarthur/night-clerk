@@ -342,6 +342,7 @@ export const hotel: Theme = parse({
   date: "October 31, 1978",
   background: "landing0.webp",
   cabin: "cabin.webp",
+  dial: true,
   barrier: "liftgate.webp",
   button: "bell.webp",
   threshold: 0.9,

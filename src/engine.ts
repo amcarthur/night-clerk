@@ -69,13 +69,19 @@ export function schedule(t: Theme, seed: number, cycle = 0) {
           }),
         }
       : source;
-    for (const a of e.actors) if (!a.danger) previous.push(a.asset);
+    for (const a of e.actors
+      .filter((a) => !a.danger)
+      .sort((a, b) => a.start + a.duration - b.start - b.duration))
+      previous.push(a.asset);
     const room = rooms[i % rooms.length] ?? 0;
     return {
       e,
       source,
       room,
-      speed: e.speed * (0.974 + 0.056 * rng() + Math.min(cycle * 0.026, 0.095)),
+      speed:
+        e.speed *
+        ((level === 0 ? 0.97 + 0.07 * rng() : 0.905 + 0.216 * rng()) +
+          Math.min(cycle * 0.015, 0.053)),
       gap: 2.04 + rng() * 0.46,
       flip: rng() > 0.5 ? -1 : 1,
     };
@@ -138,6 +144,7 @@ export class EncounterRun {
   time = 0;
   failed?: Result;
   nextRoom?: number;
+  stop = 0;
   constructor(
     public entry: Encounter,
     public speed = entry.speed,
@@ -205,6 +212,7 @@ export class Night {
   plan: ReturnType<typeof schedule>;
   index = 0;
   saved = 0;
+  lastGuest?: string;
   lost = 0;
   start = 0;
   time = 0;
@@ -233,7 +241,23 @@ export class Night {
         ...schedule(this.theme, this.tape.seed, this.plan.length / stops),
       );
     const p = this.plan[this.index];
-    const run = new EncounterRun(p.e, p.speed, p.flip, opening, p.room, p.gap);
+    const guest = this.lastGuest;
+    const e = p.source.actors.some((a) => a.returnGuest)
+      ? {
+          ...p.source,
+          actors: p.source.actors.map((a) =>
+            a.returnGuest &&
+            guest &&
+            a.path.every((step) =>
+              Object.hasOwn(this.theme.assets[guest].clips, step.clip),
+            )
+              ? { ...a, mask: guest }
+              : a,
+          ),
+        }
+      : p.e;
+    const run = new EncounterRun(e, p.speed, p.flip, opening, p.room, p.gap);
+    run.stop = this.index % stops;
     run.nextRoom = this.plan[this.index + 1]?.room;
     return run;
   }
@@ -275,6 +299,8 @@ export class Night {
         this.end = "dawn";
         return;
       }
+      for (const result of r.results)
+        if (result.outcome === "safe") this.lastGuest = result.a.asset;
       this.saved = this.totalSaved;
       this.lost = this.totalLost;
       this.index++;

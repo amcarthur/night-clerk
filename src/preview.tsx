@@ -10,6 +10,7 @@ type Props = {
   time: number;
   seed: number;
   room: number;
+  stop: number;
   gap?: number;
   nextRoom?: number;
   mirror?: number;
@@ -27,6 +28,7 @@ export function Preview(props: Props) {
   const fingerprint = JSON.stringify([
     theme.background,
     theme.cabin,
+    theme.dial,
     theme.landings.map((l) => l.image),
     theme.barrier,
     theme.button,
@@ -91,6 +93,7 @@ export function Preview(props: Props) {
       );
     run.current.nextRoom = props.nextRoom;
     const r = run.current;
+    r.stop = props.stop;
     stage.theme = theme;
     r.actions = actions;
     r.seek(time);
@@ -107,6 +110,7 @@ export function Preview(props: Props) {
     seed,
     props.mirror,
     props.room,
+    props.stop,
     props.gap,
     props.nextRoom,
     time,

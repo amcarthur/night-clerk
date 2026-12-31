@@ -661,6 +661,7 @@ function App() {
               {...{
                 theme,
                 entry: preview,
+                stop: slotPlan ? scheduleList.indexOf(slotPlan) : 0,
                 room,
                 gap: slotPlan?.gap,
                 nextRoom: slotPlan

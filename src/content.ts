@@ -128,6 +128,7 @@ export const themeSchema = z
     date: z.string().max(40),
     background: path,
     cabin: path.optional(),
+    dial: z.boolean().optional(),
     route: z.array(z.number().int().min(0).max(24)).length(25).optional(),
     landings: z
       .array(
@@ -145,7 +146,7 @@ export const themeSchema = z
         file: path,
         clips: z.partialRecord(
           z.enum(effects),
-          z.array(z.number().nonnegative()).length(2),
+          z.tuple([z.number().nonnegative(), z.number().positive()]),
         ),
       })
       .optional(),
@@ -166,8 +167,11 @@ export const themeSchema = z
     swarm: id.optional(),
     cover: z
       .tuple([z.string().max(64), z.string().max(48), z.string().max(48)])
-      .default(["Let the living in.", "Tap the bell to ", "bar the dead."]),
-    opening: z.string().max(54).default("Let guests pass. Tap for red eyes."),
+      .default(["Let the living in.", "Close the gate to ", "bar the dead."]),
+    opening: z
+      .string()
+      .max(54)
+      .default("Let guests board. Watch for impostors."),
     control: z.string().max(24).default("Tap to close"),
     sounds: z.partialRecord(z.enum(effects), path),
     assets: z.record(id, assetSchema),

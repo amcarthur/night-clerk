@@ -253,7 +253,9 @@ function report() {
   set("label", locked != null ? "Retry shift" : "New shift");
   set("share", "Copy challenge");
   set("copy", "Copy replay");
-  el("copy").hidden = night.tape.actions.length > 95;
+  el("copy").hidden =
+    JSON.stringify(night.tape.actions.map((a) => a.time)).length > 2048 ||
+    night.tape.actions.length > 120;
   if (query.has("draft")) {
     el("copy").hidden = true;
     el("share").hidden = true;

@@ -21,19 +21,38 @@ try {
     document.body.append(c);
     const s = new Stage(c, hotel);
     await s.load();
-    window.draw = ([name, at,room, down, death]) => {
+    window.draw = ([name, at, room, down, death]) => {
       const run = new EncounterRun(
-        hotel.encounters.find((e) => e.name === name),1,1,0,room,
+        hotel.encounters.find((e) => e.name === name),
+        1,
+        1,
+        0,
+        room,
       );
       if (down) run.tap(at - 0.22);
       run.seek(at);
       s.draw(run, at, death);
     };
   });
-  const checks=[
-   ...[4.51,4.72,4.94,5.06,5.22,5.46].map(t=>["Ground - Blind Spot",t,23,t===5.46]),
-   ...[4.45,4.65,4.81,4.97,5.18,5.43].map(t=>["Ground - Late Arrival",t,17,t===5.43]),
-   ["Penthouse - False Alarm",5.48,0],["Staff - Impostor",4.72,9],["Suites - Return",5.41,3],["Service - Last Dance",4.72,13],["Ground - Ceiling Guest",5.75,4,false,.28],["Guests - Impostor",6.2,15,false,.33]
+  const checks = [
+    ...[4.51, 4.72, 4.94, 5.06, 5.22, 5.46].map((t) => [
+      "Ground - Blind Spot",
+      t,
+      23,
+      t === 5.46,
+    ]),
+    ...[4.45, 4.65, 4.81, 4.97, 5.18, 5.43].map((t) => [
+      "Ground - Late Arrival",
+      t,
+      17,
+      t === 5.43,
+    ]),
+    ["Penthouse - False Alarm", 5.48, 0],
+    ["Staff - Impostor", 4.72, 9],
+    ["Suites - Return", 5.41, 3],
+    ["Service - Last Dance", 4.72, 13],
+    ["Ground - Ceiling Guest", 5.75, 4, false, 0.28],
+    ["Guests - Impostor", 6.2, 15, false, 0.33],
   ];
   const items = [];
   for (const [i, item] of checks.entries()) {
@@ -42,10 +61,10 @@ try {
       .resize(173)
       .png()
       .toBuffer();
-    items.push({ input, left: (i%6)*173, top: Math.floor(i/6)*338 });
+    items.push({ input, left: (i % 6) * 173, top: Math.floor(i / 6) * 338 });
   }
   await sharp({
-    create: { width:1038,height:1014, channels: 3, background: "black" },
+    create: { width: 1038, height: 1014, channels: 3, background: "black" },
   })
     .composite(items)
     .png()

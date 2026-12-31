@@ -229,20 +229,28 @@ export class Sound {
             ? "heel"
             : "step",
           0.18 + 0.55 * (now / a.duration) ** 2,
-          position.x * 2 * r.flip,
+          (position.x * 2 +
+            (a.origin === "left" ? -0.74 : a.origin === "right" ? 0.74 : 0) *
+              (1 - position.u)) *
+            r.flip,
           0.82 + position.depth * 0.23,
         );
     }
     for (const res of r.results)
-      if (res.at > from)
+      if (
+        res.at > from ||
+        (res.outcome === "killed" && res.at > this.since && this.since >= 0)
+      )
         this.play(
           res.outcome === "killed"
             ? this.theme.attacks[res.a.attack].cue
             : res.outcome === "repelled"
               ? this.theme.bank
-                ? (["crash", "scrape", "batter", "pound", "wings"] as const)[
-                    (r.room + r.entry.actors.indexOf(res.a)) % 5
-                  ]
+                ? res.a.attack === "nest"
+                  ? "wings"
+                  : (["crash", "scrape", "batter", "pound", "wings"] as const)[
+                      (r.room + r.entry.actors.indexOf(res.a)) % 5
+                    ]
                 : "slam"
               : res.outcome,
           res.outcome === "safe" ? 0.5 : 1,

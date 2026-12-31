@@ -335,7 +335,11 @@ export class Stage {
       const data = s.assets[pos.key];
       const done = exit >= 0,
         escape = done && run.failed?.a !== a ? clamp(exit / 0.48) : 0;
-      const depth = pos.depth * (a.danger ? 1 - escape * 0.28 : 1);
+      const entered = run.results.some(
+        (res) => res.a === a && res.outcome === "safe",
+      );
+      const depth =
+        pos.depth * (entered ? 1 + escape * 0.22 : 1 - escape * 0.28);
       const clip = data.clips[pos.clip],
         frame =
           clip.frames[
@@ -354,19 +358,20 @@ export class Stage {
       const entry =
         side *
         (1 - clamp(pos.elapsed / Math.min(0.61, a.duration * 0.49))) ** 1.42;
-      const drop =
-        a.origin === "ceiling" ? 1 - clamp((pos.u - 0.49) / 0.28) ** 2 : 0;
+      const drop = a.origin === "ceiling" ? 1 : 0;
       const x =
         (pos.x * run.flip + wave * 0.009) * depth +
         entry * aperture * 0.59 * run.flip +
-        (!a.danger
-          ? escape * escape * 0.5 * (pos.x * run.flip < 0 ? -1 : 1)
+        (entered
+          ? escape * escape * 0.69 * (pos.x * run.flip < 0 ? -1 : 1)
           : 0);
       const foot = s.cabin
         ? 0.54 + (s.threshold - 0.54) * depth
         : 0.474 + (s.threshold - 0.397) * depth;
       const order = 3 + j * 1.7;
-      const opacity = clamp(pos.elapsed * (side ? 16 : 5)) * (1 - escape);
+      const opacity =
+        clamp(pos.elapsed * (side ? 16 : 5)) *
+        (1 - (entered ? escape ** 4 : escape));
       this.plane(
         "shade" + i,
         "@",
@@ -381,7 +386,12 @@ export class Stage {
       if (data.kind === "glb") {
         const rig = this.rigs.get(pos.key + i)!;
         rig.model.visible = true;
-        rig.model.position.set(x, 0.5 - foot, order * 0.1);
+        rig.model.position.set(
+          x,
+          drop ? 0.368 - 0.065 * pos.u ** 5 : 0.5 - foot,
+          order * 0.1,
+        );
+        rig.model.rotation.z = drop * Math.PI;
         rig.model.scale.setScalar(h / rig.size);
         rig.mixer.stopAllAction();
         rig.mixer
@@ -399,13 +409,15 @@ export class Stage {
           "actor" + i,
           data.src,
           x,
-          (foot - h / 2) * (1 - drop) + (0.132 + h / 2) * drop,
+          (foot - h / 2) * (1 - drop) +
+            (0.132 + h / 2 + 0.065 * pos.u ** 5) * drop,
           h * ratio * clamp(this.span / this.aspect, 1, 1.35),
           h,
           order,
           opacity,
         );
-        m.rotation.z = drop * Math.PI * run.flip + entry * 0.19 * run.flip;
+        m.rotation.z =
+          drop * (Math.PI + wave * 0.049) * run.flip + entry * 0.19 * run.flip;
         if (side) m.scale.x *= run.flip * side * (1 - 0.23 * Math.abs(entry));
         const tx = m.material.map!;
         tx.repeat.set(1 / data.columns, 1 / data.rows);
@@ -470,8 +482,8 @@ export class Stage {
           "gate" + dir,
           s.barrier,
           dir * (aperture / 2 - width / 2) +
-            kick * 0.012 * Math.sin(137 * (since || 0)),
-          0.52 + kick * 0.008 * Math.sin(105 * since || 0),
+            kick * 0.012 * Math.sin(137 * since),
+          0.52 + kick * 0.008 * Math.sin(105 * since),
           width,
           0.797,
           19,
@@ -482,7 +494,40 @@ export class Stage {
         mesh.material.map!.offset.x = dir > 0 ? 0.5 : 0;
         if (kick) mesh.material.color.multiplyScalar(1 + kick * 0.6);
       }
-      this.plane("cabin", s.cabin, 0, 0.5, cabin, 1, 20);
+      const frame = this.plane("cabin", s.cabin, 0, 0.5, cabin, 1, 20);
+      if (s.dial) {
+        // Reflect the clean half of the brass face and rotate its original hand.
+        if (!frame.userData.needle) {
+          const needle = { value: 0 };
+          frame.userData.needle = needle;
+          frame.material.onBeforeCompile = (shader) => {
+            shader.uniforms.needle = needle;
+            shader.fragmentShader =
+              "uniform float needle;\n" +
+              shader.fragmentShader.replace(
+                "#include <map_fragment>",
+                `
+              #include <map_fragment>
+              vec2 hub=vec2(.5,.898);
+              vec2 delta=(vMapUv-hub)*vec2(740.,416.);
+              float r=length(delta);
+              if(r<34. && delta.y>0. && r>5.6){
+                 float a=atan(delta.x,delta.y);
+                 if (a>.44 && a<.89) diffuseColor=texture2D(map,vec2(1.-vMapUv.x,vMapUv.y));
+                 float da=a-needle;
+                 if(abs(da)*r<4.25-.084*r){
+                   vec2 src=hub+vec2(sin(.661+da),cos(.661+da))*r/vec2(740.,416.);
+                   diffuseColor=texture2D(map,src);
+                 }
+              }
+            `,
+              );
+          };
+          frame.material.needsUpdate = true;
+        }
+        frame.userData.needle.value =
+          1.26 - 2.52 * clamp((run.stop + travel) / 24);
+      }
       const light = this.plane(
         "dial",
         "@",

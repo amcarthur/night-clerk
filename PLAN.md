@@ -23,9 +23,11 @@
 ## The Night Porter revision
 - [x] Prototype and inspect three landings, running frames, a latch, a side entry and an impact. Listen to original Sound stems and the sequenced REAPER mix.
 - [x] Revise portrait crop, clear the lift on the title screen, author tiered attack and rescue patterns.
-- [ ] Route the service car from the roof to the lobby through guest, amenity and events floors. Drop incongruous rooms.
-- [ ] Integrate the director, reactions, replay and endless mode. Verify distribution and time budgets.
-- [ ] Check animation, audio, touch, full shifts, production output, documentation and Pages.
+- [x] Route the service car from the roof to the lobby through guest, amenity and events floors. Drop incongruous rooms.
+- [x] Integrate the director, reactions, replay and endless mode. Verify distribution and time budgets.
+- [x] Check animation, audio, touch, full shifts, production output, documentation and Pages.
+
+The 25-stop version supersedes the desk prototype. Release art comes from 30 landings across nine hotel zones. The director shares the new route, encounters and timing. Reviewed the REAPER mix, the ceiling and side sequences, the moving gauge and the production build. The first lift release went live on Pages and passed touch checks in Chromium and WebKit. Physical mobile hardware and independent difficulty feedback remain open in docs/QA.md.
 
 
 
