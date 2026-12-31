@@ -2,7 +2,7 @@
 
 [Play the development build](https://amcarthur.github.io/night-clerk/)
 
-A one-button pixel horror game at the Hotel Vesper. Guests need shelter until 6 AM. Let the living pass. When red eyes draw near, hold the desk bell or Space until impact. Release to reopen. Two rejected guests end the shift.
+A one-button pixel horror game at the Hotel Vesper. Guests need shelter until 6 AM. Let the living pass. Tap the bell or press Space just before the dead reach the desk. The grille reopens automatically. Two rejected guests end the shift.
 
 Contains sudden loud sounds, flickering lights, and jump scares.
 

@@ -45,14 +45,21 @@ describe("Hotel Vesper", () => {
             count++;
             continue;
           }
-          n.press(at - 0.29, true);
-          n.press(at + 0.064, false);
+          const following = e.actors.find(
+            (b) => b !== a && b.duration + b.start > a.start + a.duration,
+          );
+          const ahead = following?.danger
+            ? 0.18
+            : following?.duration
+              ? 0.585
+              : 0.41;
+          n.tap(at - ahead);
         }
         t += length(e) / speed + gap;
       }
       n.update(t + 0.1);
       expect(n.end).toBe("dawn");
-      expect(n.totalSaved).toBe(count);
+      expect(n.totalSaved, String(seed)).toBe(count);
       const back = replay(hotel, n.tape, t + 0.1);
       expect(back.end).toBe(n.end);
       expect(back.totalSaved).toBe(count);
@@ -82,9 +89,9 @@ describe("Hotel Vesper", () => {
   it("cannot be beaten by constant input", () => {
     for (let i = 0; i < 100; i++) {
       const n = new Night(hotel, i);
-      n.press(0, true);
+      for (let s = 0; s < 120; s += 0.1) n.tap(s);
       n.update(200);
-      expect(n.end).toBe("lost");
+      expect(n.end).not.toBe("dawn");
       const no = new Night(hotel, i);
       no.update(200);
       expect(no.end).toBe("dead");

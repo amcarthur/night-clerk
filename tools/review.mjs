@@ -25,7 +25,7 @@ try {
       const run = new EncounterRun(
         hotel.encounters.find((e) => e.name === name),
       );
-      if (down) run.input(0, true);
+      if (down) run.tap(at - 0.4);
       run.seek(at);
       s.draw(run, at, death);
     };

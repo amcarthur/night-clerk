@@ -1,8 +1,10 @@
 import type { Actor, Encounter, Theme, Cue } from "./content";
 export const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(v, b));
-export const shut = 0.22,
-  raise = 0.16;
-export type Action = { time: number; down: boolean };
+export const shut = 0.17,
+  latch = 0.99,
+  raise = 0.17,
+  cycle = latch + raise;
+export type Action = { time: number };
 export function random(seed: number) {
   return () => {
     let n = (seed += 0x6d2b79f5);
@@ -60,16 +62,12 @@ export function pose(a: Actor, time: number) {
   };
 }
 export function gate(actions: Action[], at: number) {
-  let value = 0,
-    down = false,
-    prev = 0;
-  for (const act of actions) {
-    if (act.time > at) break;
-    value = clamp(value + (act.time - prev) * (down ? 1 / shut : -1 / raise));
-    down = act.down;
-    prev = act.time;
-  }
-  return clamp(value + (at - prev) * (down ? 1 / shut : -1 / raise));
+  let i = actions.length - 1;
+  while (i >= 0 && actions[i].time > at) i--;
+  const last = actions[i];
+  if (!last) return 0;
+  const age = at - last.time;
+  return clamp(Math.min(age / shut, (cycle - age) / raise));
 }
 export const length = (e: Encounter) =>
   Math.max(...e.actors.map((a) => a.start + a.duration));
@@ -92,10 +90,13 @@ export class EncounterRun {
   get barrier() {
     return gate(this.actions, this.time / this.speed);
   }
-  input(time: number, down: boolean) {
+  tap(time: number) {
     this.seek(time);
-    if (!this.failed && (this.actions.at(-1)?.down ?? false) !== down)
-      this.actions.push({ time: this.time / this.speed, down });
+    const at = this.time / this.speed;
+    if (this.failed || at - (this.actions.at(-1)?.time ?? -Infinity) < cycle)
+      return false;
+    this.actions.push({ time: at });
+    return true;
   }
   seek(time: number) {
     this.time = Math.max(0, time);
@@ -138,7 +139,11 @@ export class Night {
   lost = 0;
   start = 0;
   time = 0;
-  down = false;
+  get remaining() {
+    return clamp(
+      1 - (this.time - (this.tape.actions.at(-1)?.time ?? -Infinity)) / cycle,
+    );
+  }
   run: EncounterRun;
   tape: Tape;
   end?: "dawn" | "lost" | "dead";
@@ -150,7 +155,9 @@ export class Night {
   next() {
     const p = this.plan[this.index];
     const run = new EncounterRun(p.e, p.speed, p.flip);
-    if (this.down) run.actions.push({ time: -1, down: true });
+    const last = this.tape.actions.at(-1);
+    if (last && this.start - last.time < cycle)
+      run.actions.push({ time: last.time - this.start });
     return run;
   }
   get delta() {
@@ -165,12 +172,11 @@ export class Night {
   count(kind: Outcome) {
     return this.run.results.filter((r) => r.outcome === kind).length;
   }
-  press(time: number, down: boolean) {
+  tap(time: number) {
     this.update(time);
-    if (this.end || down === this.down) return;
-    this.tape.actions.push({ time, down });
-    this.down = down;
-    this.run.input(this.delta * this.run.speed, down);
+    if (this.end || !this.run.tap(this.delta * this.run.speed)) return false;
+    this.tape.actions.push({ time: this.time });
+    return true;
   }
   update(time: number) {
     if (this.end) return;
@@ -204,7 +210,7 @@ export function replay(t: Theme, tape: Tape, time: number) {
   const night = new Night(t, tape.seed);
   for (const a of tape.actions) {
     if (a.time > time) break;
-    night.press(a.time, a.down);
+    night.tap(a.time);
   }
   night.update(time);
   return night;

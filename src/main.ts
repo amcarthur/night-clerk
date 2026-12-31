@@ -2,15 +2,16 @@ import "./style.css";
 import { Night, EncounterRun, clamp, type Tape } from "./engine";
 import { Stage } from "./stage";
 import { Sound } from "./sound";
-import { hotel as theme } from "./hotel";
-import { assetUrl } from "./content";
+import { hotel } from "./hotel";
+import { assetUrl, parse } from "./content";
 const el = (id: string) => document.getElementById(id)!;
 const game = el("game"),
   bell = el("bell"),
   label = el("label"),
   tip = el("tip"),
   canvas = el("scene") as HTMLCanvasElement;
-const audio = new Sound(theme);
+let theme = hotel,
+  audio = new Sound(theme);
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const touch = matchMedia("(pointer:coarse)").matches;
 const query = new URLSearchParams(location.search);
@@ -26,8 +27,7 @@ let stage: Stage,
   hidden = 0,
   last = 0,
   ticks = 0,
-  slow = 0,
-  down = false;
+  slow = 0;
 const idle = new EncounterRun({
   ...theme.encounters[0],
   actors: [],
@@ -59,7 +59,7 @@ function start(tape?: Tape) {
   replayIndex = 0;
   night = new Night(theme, tape?.seed ?? locked ?? rand());
   started = clock();
-  down = false;
+
   bell.classList.remove("down");
   change("play");
   audio.unlock();
@@ -69,39 +69,33 @@ function start(tape?: Tape) {
     tape
       ? "Replay  /  " + tape.seed
       : touch
-        ? "Release to open"
-        : "Space or hold the bell",
+        ? "Reopens automatically"
+        : "Tap the bell or press Space",
   );
-  set("label", tape ? "End replay" : "Hold to close");
+  set("label", tape ? "End replay" : "Tap to close");
   tip.textContent = "";
 }
-function press(on: boolean) {
-  if (state === "ready" || state === "end") {
-    if (on) start();
+function ring() {
+  audio.unlock();
+  audio.play("slam", 0.76);
+  audio.play("bell", 0.5);
+}
+function press() {
+  if (state === "ready" || state === "end" || (state === "play" && replaying)) {
+    start();
     return;
   }
-  if (state !== "play") return;
-  if (replaying) {
-    if (on) start();
-    return;
-  }
-  if (on === down) return;
-  down = on;
-  night.press(clock() - started, on);
-  if (on) audio.unlock();
-  audio.play(on ? "slam" : "knock", on ? 0.78 : 0.37);
+  if (state === "play" && night.tap(clock() - started)) ring();
 }
 bell.addEventListener("pointerdown", (e) => {
   if (!e.isPrimary || e.button !== 0) return;
   e.preventDefault();
   bell.setPointerCapture(e.pointerId);
-  press(true);
+  press();
 });
-for (const type of ["pointerup", "pointercancel", "lostpointercapture"])
-  bell.addEventListener(type, () => press(false));
 bell.addEventListener("contextmenu", (e) => e.preventDefault());
 bell.addEventListener("click", (e) => {
-  if (!e.detail && state !== "play") press(true);
+  if (!e.detail && !(e instanceof PointerEvent && e.pointerType)) press();
 });
 window.addEventListener("keydown", (e) => {
   if (
@@ -115,16 +109,11 @@ window.addEventListener("keydown", (e) => {
     )
       return;
     e.preventDefault();
-    if (!e.repeat) press(true);
+    if (!e.repeat) press();
   }
 });
-window.addEventListener("keyup", (e) => {
-  if (e.code === "Space" || e.code === "Enter") press(false);
-});
-window.addEventListener("blur", () => press(false));
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) {
-    press(false);
     hidden = clock();
     void audio.ctx?.suspend();
   } else if (hidden) {
@@ -240,8 +229,7 @@ function tick() {
         replaying.actions[replayIndex].time <= time
       ) {
         const a = replaying.actions[replayIndex++];
-        night.press(a.time, a.down);
-        audio.play(a.down ? "slam" : "knock", 0.65);
+        if (night.tap(a.time)) ring();
       }
     night.update(time);
     const r = night.run;
@@ -258,12 +246,22 @@ function tick() {
             killed: "",
           }[result.outcome]
         : night.index === 0 && time < 3
-          ? "Red eyes? Hold until impact."
+          ? "Red eyes? Tap when close."
           : "";
     if (tip.textContent !== feedback) tip.textContent = feedback;
-    bell.classList.toggle("down", night.down);
+    bell.classList.toggle("down", night.remaining > 0);
+    bell.style.setProperty("--left", night.remaining * 100 + "%");
     if (!replaying)
-      set("label", night.down ? "Release to open" : "Hold to close");
+      set(
+        "label",
+        night.remaining
+          ? r.barrier >= 0.85
+            ? "Gate shut"
+            : night.remaining > 0.5
+              ? "Closing"
+              : "Opening"
+          : "Tap to close",
+      );
     if (night.end === "dead") {
       change("death");
       death = now;
@@ -282,6 +280,17 @@ function tick() {
   requestAnimationFrame(tick);
 }
 async function init() {
+  const draft = query.get("draft"),
+    file = import.meta.env.VITE_THEME_URL;
+  if (draft || file) {
+    theme = parse(
+      draft
+        ? await (await import("./library")).getTheme(draft)
+        : await (await fetch(file)).json(),
+    );
+    audio = new Sound(theme);
+    document.title = theme.title + " — " + theme.name;
+  }
   try {
     mute(localStorage.getItem("quiet") === "true");
   } catch {}
@@ -303,7 +312,7 @@ async function init() {
   await stage.load();
   change("ready");
   tip.innerHTML =
-    "Let the living in.<br>Hold the bell to <strong>bar the dead.</strong>";
+    "Let the living in.<br>Tap the bell to <strong>bar the dead.</strong>";
   set("label", "Begin shift");
   set(
     "foot",
