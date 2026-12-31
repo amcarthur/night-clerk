@@ -1,3 +1,4 @@
+import { tapWindow } from "../src/engine";
 import { describe, expect, it } from "vitest";
 import { hotel } from "../src/hotel";
 import {
@@ -39,21 +40,11 @@ describe("Hotel Vesper", () => {
         count = 0;
       for (const { e, speed, gap } of n.plan) {
         seen.add(e.name);
-        for (const a of e.actors) {
-          const at = t + (a.start + a.duration) / speed;
-          if (!a.danger) {
-            count++;
-            continue;
-          }
-          const following = e.actors.find(
-            (b) => b !== a && b.duration + b.start > a.start + a.duration,
-          );
-          const ahead = following?.danger
-            ? 0.18
-            : following?.duration
-              ? 0.585
-              : 0.41;
-          n.tap(at - ahead);
+        count += e.actors.filter((a) => !a.danger).length;
+        const window = tapWindow({ ...e, speed });
+        if (window) {
+          expect(window.seconds, e.name).toBeGreaterThan(0.36);
+          n.tap(t + (window.start + window.end) / 2 / speed);
         }
         t += length(e) / speed + gap;
       }

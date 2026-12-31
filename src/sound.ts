@@ -171,6 +171,8 @@ export class Sound {
   }
   sync(r: EncounterRun) {
     if (r !== this.last || r.time < this.since) {
+      if (r !== this.last && r.opening && r.time < 0.4)
+        this.play("knock", 0.32);
       this.last = r;
       this.since = -0.001;
     }

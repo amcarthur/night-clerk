@@ -128,7 +128,7 @@ export const themeSchema = z
     cover: z
       .tuple([z.string().max(64), z.string().max(48), z.string().max(48)])
       .default(["Let the living in.", "Tap the bell to ", "bar the dead."]),
-    opening: z.string().max(54).default("Red eyes? Tap when close."),
+    opening: z.string().max(54).default("Let guests pass. Tap for red eyes."),
     control: z.string().max(24).default("Tap to close"),
     sounds: z.partialRecord(z.enum(effects), path),
     assets: z.record(id, assetSchema),

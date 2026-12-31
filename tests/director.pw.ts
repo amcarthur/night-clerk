@@ -71,15 +71,13 @@ test("a rigged model with an embedded texture can be added without a rebuild", a
   page,
 }) => {
   await page.getByText("Assets", { exact: true }).click();
-  await page
-    .locator('input[accept*="glb"]')
-    .setInputFiles({
-      name: "winged.glb",
-      mimeType: "model/gltf-binary",
-      buffer: await (
-        await import("node:fs/promises")
-      ).readFile("public/emperor.glb"),
-    });
+  await page.locator('input[accept*="glb"]').setInputFiles({
+    name: "winged.glb",
+    mimeType: "model/gltf-binary",
+    buffer: await (
+      await import("node:fs/promises")
+    ).readFile("public/emperor.glb"),
+  });
   await expect(page.locator(".tiles")).toContainText("winged");
   await page.getByText("Add to scene").click();
   await expect(page.locator(".bar")).toHaveCount(2);

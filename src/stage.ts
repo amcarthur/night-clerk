@@ -439,8 +439,11 @@ export class Stage {
       }
     }
     const gate = run.barrier;
-    if (gate > 0)
-      this.plane(
+    if (gate > 0) {
+      const hit = run.results.filter((r) => r.outcome === "repelled").at(-1);
+      const since = hit ? (now - hit.at) / run.speed : Infinity;
+      const kick = since < 0.37 && !reduced ? Math.exp(-9 * since) : 0;
+      const grille = this.plane(
         "gate",
         s.barrier,
         0,
@@ -451,6 +454,12 @@ export class Stage {
         1,
         0xc8b3ad,
       );
+      if (kick) {
+        grille.position.x += kick * 0.012 * Math.sin(129 * since);
+        grille.position.y += kick * 0.006 * Math.sin(107 * since);
+        grille.material.color.multiplyScalar(1 + 0.52 * kick);
+      }
+    }
     const counter = this.plane(
       "counter",
       s.background,

@@ -98,7 +98,7 @@ function start(tape?: Tape) {
     tape
       ? "Replay  /  " + tape.seed
       : touch
-        ? "Reopens automatically"
+        ? "Opens next round"
         : "Tap the bell or press Space",
   );
   set("label", tape ? "End replay" : theme.control);
@@ -229,9 +229,7 @@ function report() {
       "foot",
       age < 0.15
         ? "Too late · Tap a little sooner"
-        : age < 2.8
-          ? "Too early · The gate reopened"
-          : "Shift № " + night.tape.seed,
+        : "Shift № " + night.tape.seed,
     );
   } else set("foot", "Shift № " + night.tape.seed);
   set("label", locked != null ? "Retry shift" : "New shift");
@@ -301,18 +299,18 @@ function tick() {
           ? theme.opening
           : "";
     if (tip.textContent !== feedback) tip.textContent = feedback;
-    bell.classList.toggle("down", night.remaining > 0);
-    bell.style.setProperty("--left", night.remaining * 100 + "%");
+    const latched = r.actions.length > 0;
+    bell.classList.toggle("down", latched);
     if (!replaying)
       set(
         "label",
-        night.remaining
+        latched
           ? r.barrier >= 0.85
             ? "Gate shut"
-            : night.remaining > 0.5
-              ? "Closing"
-              : "Opening"
-          : theme.control,
+            : "Closing"
+          : r.barrier > 0
+            ? "Opening"
+            : theme.control,
       );
     if (night.end === "dead") {
       change("death");

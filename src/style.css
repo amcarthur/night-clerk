@@ -494,16 +494,7 @@ h2 {
     transition: none !important;
   }
 }
-#bell.down:after {
-  content: "";
-  position: absolute;
-  bottom: 1dvh;
-  height: 3px;
-  width: calc(var(--left) - 2dvh);
-  background: #ffe297;
-  box-shadow: 0 0 9px #ff983e;
-  pointer-events: none;
-}
+
 @media (max-width: 480px) {
   .actions {
     gap: 0.35em;

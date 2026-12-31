@@ -51,13 +51,10 @@ import {
 } from "./content";
 import {
   length,
-  cycle,
+  tapWindow as windowFor,
   gate,
   clamp,
   schedule,
-  shut,
-  latch,
-  raise,
   type Action,
 } from "./engine";
 import { Sound } from "./sound";
@@ -174,7 +171,7 @@ function App() {
   function ring() {
     if (!muted) sound.unlock();
     const before = actions.filter((x) => x.time <= time / pace);
-    if (time / pace - (before.at(-1)?.time ?? -Infinity) < cycle) return;
+    if (before.length || time >= length(e)) return;
     record([...before, { time: time / pace }]);
     sound.play("slam");
   }
@@ -345,11 +342,7 @@ function App() {
   };
   const names = Object.keys(theme.assets);
 
-  const tapWindow = Math.max(
-    0,
-    Math.min((a.duration * (1 - a.reveal)) / pace, latch + raise * 0.15) -
-      shut * 0.85,
-  );
+  const tapWindow = windowFor(preview)?.seconds ?? 0;
   return (
     <main className="app">
       <header className="top">

@@ -19,6 +19,7 @@
 3. Changed hold to a timed tap. Ran perfect routes over 500 seeds, recorded input playback, and checked gate behavior in touch Chromium and WebKit.
 4. Deployed the director. Verified curve edits, drag sequencing, source imports, draft play and error reporting. Added copyable replay links.
 5. See docs/QA.md for release checks. Physical-device testing and external playtesting remain open.
+6. Replaced the initial timed tap with a latch. Reordered mixed encounters to put every human ahead of the first threat. Added gate impact feedback, opening on the next sequence and an editor window covering the whole group.
 
 
 

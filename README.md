@@ -2,9 +2,11 @@
 
 [Play Night Clerk](https://amcarthur.github.io/night-clerk/)  ·  [Open Director](https://amcarthur.github.io/night-clerk/editor.html)  ·  [Try shift 82](https://amcarthur.github.io/night-clerk/?seed=82)
 
+![The Hotel Vesper reception desk](public/share.jpg)
+
 October 31, 1978. The Hotel Vesper is taking guests again. Only some of them are alive.
 
-Leave the grille open for people. When red eyes get close, **tap the bell** or press **Space**. The grille drops and reopens on its own. Two guests turned away or one monster through the gate ends your night. Make it to 6 AM.
+Leave the grille open for people. Once the last guest passes, **tap the bell** or press **Space** to block the dead. The grille stays shut through impact and opens when the next group begins. Two guests turned away or one monster through the gate ends your night. Make it to 6 AM.
 
 A shift draws 12 encounters from 28. Watch for people changing places, guests who stop walking and visitors wearing borrowed faces. The game includes sudden sounds, flickering lights, disturbing imagery and jump scares.
 

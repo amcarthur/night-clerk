@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { clamp, cycle, latch, raise, shut, type Action } from "./engine";
+import { clamp, tapWindow, type Action } from "./engine";
 import type { Encounter } from "./content";
 type Props = {
   entry: Encounter;
@@ -21,6 +21,7 @@ export function Timeline({
   select,
   move,
 }: Props) {
+  const windowOfTap = tapWindow(e);
   const tracks = useRef<HTMLDivElement>(null);
   const pct = (seconds: number) => (seconds * 100) / total + "%";
   const coord = (x: number) => {
@@ -86,11 +87,8 @@ export function Timeline({
         </div>
         {e.actors.map((a, i) => {
           const end = a.start + a.duration;
-          const start = Math.max(
-            a.start + a.reveal * a.duration,
-            end - (latch + 0.15 * raise) * e.speed,
-          );
-          const latest = end - shut * 0.85 * e.speed;
+          const start = windowOfTap?.start ?? 0,
+            latest = windowOfTap?.end ?? 0;
           return (
             <div className="lane" key={i}>
               <button
@@ -105,7 +103,7 @@ export function Timeline({
                 {a.mask ? a.mask + " → " : ""}
                 {a.asset}
               </button>
-              {a.danger && (
+              {a === windowOfTap?.first && (
                 <div
                   title="Tap window"
                   className="window"
@@ -138,7 +136,7 @@ export function Timeline({
               className="pulse"
               style={{
                 left: pct(a.time * e.speed),
-                width: pct(cycle * e.speed),
+                width: pct(total - a.time * e.speed),
               }}
             />
           ))}

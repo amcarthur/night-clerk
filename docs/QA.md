@@ -2,9 +2,9 @@
 
 ## Verified
 
-- Strict TypeScript build and 13 Vitest cases. Perfect routes and input replay across 500 integer seeds. Tests also cover missing references, frame skips, early and late taps, pulse lockout, reveal lead time and no-input play.
+- Strict TypeScript build and 14 Vitest cases. Perfect routes and input replay across 500 integer seeds. Tests also cover missing references, frame skips, late taps, latch persistence, automatic opening between sequences, reveal lead time and no-input play.
 - 12 regular Chromium Playwright cases against a production preview. These cover keyboard and touch, sound state, missing assets, unavailable WebGL and audio, portrait rotation, dawn, replay, death, restart, curve and cue changes, drag sequencing, sprites, GLB, JSON validation, export and local draft launch.
-- A separate real-time run on seed 82 completed in 72.8 seconds in desktop Chromium with SwiftShader at a 390×844 viewport. Average requestAnimationFrame rate was 59.98 Hz. The 95th percentile frame interval was 17.9 ms. Resource timing reported about 1.34 MiB of local transfers. This measures browser callback timing on a specific machine.
+- Before the switch to latched closure, a separate real-time run on seed 82 completed in 72.8 seconds in desktop Chromium with SwiftShader at a 390×844 viewport. Average requestAnimationFrame rate was 59.98 Hz. The 95th percentile frame interval was 17.9 ms. Resource timing reported about 1.34 MiB of local transfers. This measures browser callback timing on a specific machine.
 - Touch emulation in Playwright WebKit reached the title, started play and verified the automatic gate cycle. Inspected captures at 320×568, 390×844, 844×390 and 1280×720, a walk-cycle sequence, group overlaps, gate occlusion, attacks and Director. Checked game and editor from GitHub Pages under the repository subpath.
 
 ## Reproduce

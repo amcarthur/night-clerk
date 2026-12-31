@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { hotel } from "../src/hotel";
-import { length, schedule } from "../src/engine";
+import { length, schedule, tapWindow } from "../src/engine";
 test("wall-clock mobile campaign", async ({ browser }) => {
   test.skip(!process.env.REAL_TIME, "Opt in to a full real-time session");
   test.setTimeout(140000);
@@ -13,18 +13,8 @@ test("wall-clock mobile campaign", async ({ browser }) => {
     taps: number[] = [];
   let t = 0;
   for (const { e, speed, gap } of schedule(hotel, seed)) {
-    for (const a of e.actors) {
-      if (!a.danger) continue;
-      const next = e.actors.find(
-        (b) => b !== a && b.duration + b.start > a.start + a.duration,
-      );
-      taps.push(
-        (t +
-          (a.start + a.duration) / speed -
-          (next?.danger ? 0.232 : next?.duration ? 0.585 : 0.46)) *
-          1000,
-      );
-    }
+    const window = tapWindow({ ...e, speed });
+    if (window) taps.push((t + (window.start + window.end) / 2 / speed) * 1000);
     t += length(e) / speed + gap;
   }
   await page.goto("./?seed=" + seed);

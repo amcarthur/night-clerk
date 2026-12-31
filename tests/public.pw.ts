@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { schedule, length } from "../src/engine";
+import { schedule, length, tapWindow } from "../src/engine";
 import { hotel } from "../src/hotel";
 async function ready(p: Page, seed = 26) {
   await p.goto("./?seed=" + seed);
@@ -8,6 +8,7 @@ async function ready(p: Page, seed = 26) {
   });
 }
 test("start, sound, gate cycle and keyboard repeat", async ({ page }) => {
+  await page.clock.install();
   await ready(page);
   await page.locator("#sound").click();
   await expect(page.locator("#sound")).toHaveClass(/muted/);
@@ -17,7 +18,8 @@ test("start, sound, gate cycle and keyboard repeat", async ({ page }) => {
   await page.keyboard.down("Space");
   await expect(page.locator("#label")).toHaveText("Gate shut");
   await page.keyboard.down("Space");
-  await expect(page.locator("#label")).toHaveText("Tap to close");
+  await page.clock.fastForward(2200);
+  await expect(page.locator("#label")).toHaveText("Gate shut");
   await page.keyboard.up("Space");
 });
 test("missing asset yields a retry", async ({ page }) => {
@@ -43,10 +45,17 @@ test("mobile tap, rotate and touch release", async ({ browser }) => {
     hasTouch: true,
     viewport: { width: 375, height: 740 },
   });
-  await ready(p);
+  await p.clock.install();
+  await ready(p, 17);
   await p.tap("#bell");
   await p.tap("#bell");
   await expect(p.locator("#label")).toHaveText("Gate shut");
+  const first = schedule(hotel, 17)[0],
+    impact = length(first.e) / first.speed;
+  await p.clock.fastForward(Math.round(impact * 1000));
+  await expect(p.locator("#label")).toHaveText("Gate shut");
+  await expect(p.locator("#tip")).toHaveText("Held back");
+  await p.clock.fastForward(Math.round(first.gap * 1000 + 500));
   await expect(p.locator("#label")).toHaveText("Tap to close");
   for (const [width, height] of [
     [320, 568],
@@ -78,16 +87,10 @@ test("full perfect shift, recorded replay and new shift", async ({ page }) => {
     now = ms;
   }
   for (const { e, speed, gap } of plan) {
-    for (const a of e.actors) {
-      if (!a.danger) {
-        saved++;
-        continue;
-      }
-      const next = e.actors.find(
-        (b) => b !== a && b.duration + b.start > a.start + a.duration,
-      );
-      const lead = next?.danger ? 0.18 : next?.duration ? 0.585 : 0.41;
-      await advance(at + (a.start + a.duration) / speed - lead);
+    saved+=e.actors.filter(a=>!a.danger).length;
+    const window = tapWindow({ ...e, speed });
+    if (window) {
+      await advance(at + (window.start + window.end) / 2 / speed);
       await page.keyboard.press("Space");
     }
     at += length(e) / speed + gap;

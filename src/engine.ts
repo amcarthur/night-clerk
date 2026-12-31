@@ -1,9 +1,7 @@
 import type { Actor, Encounter, Theme, Cue } from "./content";
 export const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(v, b));
 export const shut = 0.17,
-  latch = 0.99,
-  raise = 0.17,
-  cycle = latch + raise;
+  raise = 0.28;
 export type Action = { time: number };
 export function random(seed: number) {
   return () => {
@@ -61,13 +59,25 @@ export function pose(a: Actor, time: number) {
     phase: a.rate * (s.clip === "walk" ? progress * a.duration : elapsed),
   };
 }
-export function gate(actions: Action[], at: number) {
-  let i = actions.length - 1;
-  while (i >= 0 && actions[i].time > at) i--;
-  const last = actions[i];
-  if (!last) return 0;
-  const age = at - last.time;
-  return clamp(Math.min(age / shut, (cycle - age) / raise));
+export function gate(actions: Action[], at: number, opening = 0) {
+  const tap = actions[0];
+  const lifted = (t: number) => clamp(opening - t / raise);
+  if (!tap || at < tap.time) return lifted(at);
+  return clamp(lifted(tap.time) + (at - tap.time) / shut);
+}
+// The final guest must clear the threshold before the first threat hits it.
+export function tapWindow(e: Encounter) {
+  const threats = e.actors
+    .filter((a) => a.danger)
+    .sort((a, b) => a.start + a.duration - b.start - b.duration);
+  if (!threats.length) return null;
+  const first = threats[0];
+  const start = Math.max(
+    first.start + first.reveal * first.duration,
+    ...e.actors.filter((a) => !a.danger).map((a) => a.start + a.duration),
+  );
+  const end = first.start + first.duration - shut * 0.85 * e.speed;
+  return { first, start, end, seconds: Math.max(0, end - start) / e.speed };
 }
 export const length = (e: Encounter) =>
   Math.max(...e.actors.map((a) => a.start + a.duration));
@@ -83,17 +93,18 @@ export class EncounterRun {
     public entry: Encounter,
     public speed = entry.speed,
     public flip = 1,
+    public opening = 0,
   ) {}
   get end() {
     return length(this.entry);
   }
   get barrier() {
-    return gate(this.actions, this.time / this.speed);
+    return gate(this.actions, this.time / this.speed, this.opening);
   }
   tap(time: number) {
     this.seek(time);
     const at = this.time / this.speed;
-    if (this.failed || at - (this.actions.at(-1)?.time ?? -Infinity) < cycle)
+    if (this.failed || this.actions.length > 0 || this.time >= this.end)
       return false;
     this.actions.push({ time: at });
     return true;
@@ -107,7 +118,7 @@ export class EncounterRun {
     this.failed = undefined;
     for (const a of items) {
       const at = a.start + a.duration;
-      const closed = gate(this.actions, at / this.speed) >= 0.85;
+      const closed = gate(this.actions, at / this.speed, this.opening) >= 0.85;
       const outcome = a.danger
         ? closed
           ? "repelled"
@@ -127,7 +138,7 @@ export class EncounterRun {
         c.at <= time &&
         (c.when === "always" ||
           (c.when === "closed") ===
-            gate(this.actions, c.at / this.speed) >= 0.85),
+            gate(this.actions, c.at / this.speed, this.opening) >= 0.85),
     );
   }
 }
@@ -139,11 +150,6 @@ export class Night {
   lost = 0;
   start = 0;
   time = 0;
-  get remaining() {
-    return clamp(
-      1 - (this.time - (this.tape.actions.at(-1)?.time ?? -Infinity)) / cycle,
-    );
-  }
   run: EncounterRun;
   tape: Tape;
   end?: "dawn" | "lost" | "dead";
@@ -152,13 +158,9 @@ export class Night {
     this.plan = schedule(theme, seed);
     this.run = this.next();
   }
-  next() {
+  next(opening = 0) {
     const p = this.plan[this.index];
-    const run = new EncounterRun(p.e, p.speed, p.flip);
-    const last = this.tape.actions.at(-1);
-    if (last && this.start - last.time < cycle)
-      run.actions.push({ time: last.time - this.start });
-    return run;
+    return new EncounterRun(p.e, p.speed, p.flip, opening);
   }
   get delta() {
     return this.time - this.start;
@@ -202,7 +204,7 @@ export class Night {
       this.lost = this.totalLost;
       this.index++;
       this.start += length;
-      this.run = this.next();
+      this.run = this.next(r.barrier);
     }
   }
 }
